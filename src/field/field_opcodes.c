@@ -6466,7 +6466,11 @@ static s32 OpcodeFuncSpcal(void) {
         if (g_DebugLevel & 3) {
             DebugPrintOpcode("mvlck", 2);
         }
+#ifdef PLATFORM_PSYZ
+        g_MovieLock = GET_PARAM_U8(2) || NativeMovieSkip(); // FF7_MOVIE_SKIP: see src/pc/movie_native.c
+#else
         g_MovieLock = GET_PARAM_U8(2);
+#endif
         PC_INC(3);
         return 0;
     case 0xFB:
@@ -7213,7 +7217,14 @@ static s32 OpcodeFuncKawai(void) {
     modelId = g_EntityToModel[g_CurrentEntity];
     if (modelId != 0xFF) {
         kawaiType = GET_PARAM_U8(2);
-        g_FieldModelData->modelEntries[g_FieldModelLoaderData[modelId].modelEntryIndex].kawaiType = kawaiType;
+#ifdef PLATFORM_PSYZ
+        // An init script runs before FieldModelStructInit (FIELD_Main), when the
+        // model data still holds what the MIM load left at 0x80138250. For
+        // BLACKBG1 (field 93) that is 0: the PS1 writes the type at address 1,
+        // kernel RAM, and natively that write faults (field sweep, 2026-10-29).
+        if (g_FieldModelData->modelEntries != NULL)
+#endif
+            g_FieldModelData->modelEntries[g_FieldModelLoaderData[modelId].modelEntryIndex].kawaiType = kawaiType;
         g_FieldModels[g_EntityToModel[g_CurrentEntity]].KawaiOp1 = 1;
         type = kawaiType;
         g_FieldModels[g_EntityToModel[g_CurrentEntity]].KawaiOp0 = 0;

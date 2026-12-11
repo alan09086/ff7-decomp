@@ -7,6 +7,9 @@ OVL_US += MINI/CHOCOBO.BIN
 OVL_US += MINI/CONDOR.BIN
 OVL_US += MINI/HIGHWAY.BIN
 OVL_US += MINI/JET.BIN
+OVL_US += MINI/SNOBO.BIN
+OVL_US += MINI/SNOBO2.BIN
+OVL_US += MINI/SUBMAR.BIN
 OVL_US += WORLD/WORLD.BIN
 
 # Expected .dec files based on OVL_US
@@ -47,7 +50,7 @@ format:
 
 .PHONY: lint
 lint: bin/cc1-psx-26 bin/cc1-psx-272 bin/str
-	@./mako.sh lint --min-overlaps 4
+	@./mako.sh lint --min-overlaps 7
 
 .PHONY: rebuild
 rebuild:

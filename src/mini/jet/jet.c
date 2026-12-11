@@ -582,7 +582,12 @@ static void JetDrawEnergyGauge(void) {
 
 // Spin and draw the score model, alternating it with the title every so often.
 static void JetDrawScorePopup(JetBuffer* db, s16 modelId, s32 rotationX, s32 rotationY, s32 rotationZ) {
+#ifdef PLATFORM_PSYZ
+    // Retail leaves this argument unset; JetDrawNodeUI does not use it.
+    s32 unused = 0;
+#else
     s32 unused;
+#endif
 
     if (modelId == 0 || modelId == JET_MODEL_UFO) {
         return;
@@ -756,23 +761,49 @@ static void JetInitialize(void) {
     g_JetPopupTimer = 0;
 }
 
+#ifdef PLATFORM_PSYZ
+// CdRead fills whole sectors. On the PS1 the rest of the last sector lands on
+// the variables after the target; natively other variables sit there (the
+// world matrix pointer after g_JetXbinAdr), so a small file goes through a
+// buffer and only its own bytes reach the target.
+static void JetLoadSmallFile(Yamada* file, void* dst) {
+    static u32 buffer[0x800 / 4];
+    u32 i;
+
+    SystemLoadFileBySector(file->loc, file->len, (u_long*)buffer, NULL);
+    while (SystemCdromReadChain()) {
+    }
+    for (i = 0; i < file->len / 4; i++) {
+        ((u32*)dst)[i] = buffer[i];
+    }
+}
+#endif
+
 static void JetLoadAssets(void) {
     RECT unused;
 
     unused = D_800A0000;
 
+#ifdef PLATFORM_PSYZ
+    JetLoadSmallFile(&g_JetAssetFiles[0], g_JetTexAdr);
+#else
     SystemLoadFileBySector(g_JetAssetFiles[0].loc, g_JetAssetFiles[0].len, (u_long*)g_JetTexAdr, NULL);
     while (SystemCdromReadChain())
         ;
+#endif
     SystemLoadFileBySector(g_JetAssetFiles[1].loc, g_JetAssetFiles[1].len, JET_ASSET_ADDR, NULL);
     while (SystemCdromReadChain())
         ;
 
     JetSpriteTablesInit();
 
+#ifdef PLATFORM_PSYZ
+    JetLoadSmallFile(&g_JetAssetFiles[2], &g_JetXbinAdr.musicData);
+#else
     SystemLoadFileBySector(g_JetAssetFiles[2].loc, g_JetAssetFiles[2].len, &g_JetXbinAdr.musicData, NULL);
     while (SystemCdromReadChain())
         ;
+#endif
     SysCdromStartLoadLzs(g_JetAssetFiles[3].loc, g_JetAssetFiles[3].len, JET_ASSET_ADDR, NULL);
     while (SystemCdromReadChain())
         ;

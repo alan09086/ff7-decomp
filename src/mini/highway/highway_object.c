@@ -20,7 +20,12 @@ void HighwayObjectsInit(void) {
 
 // Allocate an object from a spawn template, like JetObjectAlloc.
 s16 HighwayObjectAlloc(HighwayObject* spawn, s16 parentIndex) {
+#ifdef PLATFORM_PSYZ
+    // A full pool has no free object index.
+    s16 index = -1;
+#else
     s16 index;
+#endif
     s16 modelId;
 
     if (g_HighwayObjectCount < LEN(g_HighwayObjects) - 1) {
@@ -177,6 +182,10 @@ void HighwayObjectsUpdate(HighwayBuffer* db) {
 }
 
 HighwayObject* HighwayObjectSpawn(s16 x, s16 y, s16 z, s16 type, s16 modelId) {
+#ifdef PLATFORM_PSYZ
+    s16 index;
+#endif
+
     g_HighwayObjectTemplate.position.vx = x;
     g_HighwayObjectTemplate.position.vy = y;
     g_HighwayObjectTemplate.position.vz = z;
@@ -184,5 +193,13 @@ HighwayObject* HighwayObjectSpawn(s16 x, s16 y, s16 z, s16 type, s16 modelId) {
     g_HighwayObjectTemplate.unk34 = 1;
     g_HighwayObjectTemplate.unkA8 = 0;
     g_HighwayObjectTemplate.unk2C = modelId;
+#ifdef PLATFORM_PSYZ
+    index = HighwayObjectAlloc(&g_HighwayObjectTemplate, 0);
+    if (index < 0) {
+        return NULL;
+    }
+    return &g_HighwayObjects[index];
+#else
     return &g_HighwayObjects[HighwayObjectAlloc(&g_HighwayObjectTemplate, 0)];
+#endif
 }

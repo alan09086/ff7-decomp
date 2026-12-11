@@ -13,18 +13,20 @@ static u32 D_80062E78;
 static s32 D_80062E7C;
 static s32 D_80062E80;
 static s32 D_80062E84;
-static u32 D_80062E88;
+static u16 D_80062E88;
 static u32 D_80062E8C;
 static u32 D_80062E90;
 
-// not sure what this is, used by SysAddMateriaEquipStatBonus
-static s16 D_80049060[168] = {
-    0, 0,  0, 0, 0,  0,  0,   0,  -2, -1, 2,  1, 0, 0,  -5,  5,  -4, -2, 4,  2, 0,  0, -10, 10, 0, 0, 0,  0,
-    2, -2, 0, 0, -1, -1, 1,   1,  0,  0,  0,  0, 1, 1,  -1,  -1, 0,  0,  0,  0, 0,  1, 0,   0,  0, 0, 0,  0,
-    0, 0,  0, 0, 0,  1,  0,   0,  0,  0,  0,  0, 0, -1, 0,   0,  0,  0,  0,  0, -2, 0, 0,   0,  0, 0, 0,  0,
-    2, 0,  0, 0, -1, 0,  1,   0,  0,  0,  -2, 2, 0, 0,  1,   0,  0,  0,  -2, 2, 0,  0, 1,   1,  0, 0, -5, 5,
-    0, 0,  2, 2, 0,  0,  -10, 10, 0,  0,  4,  4, 0, 0,  -10, 15, 0,  0,  8,  8, 0,  0, -10, 20, 0, 0, 0,  0,
-    0, 0,  0, 0, 0,  0,  0,   0,  0,  0,  0,  0, 0, 0,  0,   0,  0,  0,  0,  0, 0,  0, 0,   0,  0, 0, 0,  0,
+// Stat changes per materia equip effect (MateriaData.equipEffect), read by
+// SysAddMateriaEquipStatBonus: columns 0-5 go to D_800694FC, 6-7 to D_800694E4[8-9].
+static s16 D_80049060[21][8] = {
+    {0, 0, 0, 0, 0, 0, 0, 0},    {-2, -1, 2, 1, 0, 0, -5, 5}, {-4, -2, 4, 2, 0, 0, -10, 10},
+    {0, 0, 0, 0, 2, -2, 0, 0},   {-1, -1, 1, 1, 0, 0, 0, 0},  {1, 1, -1, -1, 0, 0, 0, 0},
+    {0, 1, 0, 0, 0, 0, 0, 0},    {0, 0, 0, 0, 0, 1, 0, 0},    {0, 0, 0, 0, 0, -1, 0, 0},
+    {0, 0, 0, 0, -2, 0, 0, 0},   {0, 0, 0, 0, 2, 0, 0, 0},    {-1, 0, 1, 0, 0, 0, -2, 2},
+    {0, 0, 1, 0, 0, 0, -2, 2},   {0, 0, 1, 1, 0, 0, -5, 5},   {0, 0, 2, 2, 0, 0, -10, 10},
+    {0, 0, 4, 4, 0, 0, -10, 15}, {0, 0, 8, 8, 0, 0, -10, 20}, {0, 0, 0, 0, 0, 0, 0, 0},
+    {0, 0, 0, 0, 0, 0, 0, 0},    {0, 0, 0, 0, 0, 0, 0, 0},    {0, 0, 0, 0, 0, 0, 0, 0},
 };
 
 static u16 g_ElementIdToBitmask[16] = {
@@ -35,8 +37,9 @@ static u16 g_ElementIdToBitmask[16] = {
 s32 g_BattleCharIdToCharId[14] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 6, 7, 0, 0, 0};
 
 s32 SysGetMateriaActivatedStars(u8 arg0, s32 arg1);
-void SysAddMagicSummonSkillToUnitStructure(u8, u8, u8);
+void SysAddMagicSummonSkillToUnitStructure(u8 id, u8 slot, u8 attackId);
 void SysRemoveStealIfMug(void);
+void SysAddMagicToTemp(u8 magicId);
 void SysAddMateriaEquipStatBonus(u8 materiaId);
 static void SysAddMateriaX0(u8 materiaSubType, u8 materiaId, s32 materiaAp);
 void SysAddMateriaX1(u8 materiaSubType, u8 materiaId, s32 materiaAp);
@@ -51,13 +54,14 @@ void SysAddMateriaX9(u8 materiaId, s32 materiaAp);
 void SysAddMateriaXa(void);
 void SysAddMateriaXb(u8 materiaId, s32 materiaAp);
 void SysAddMateriaXc(void);
-u8 SysGetCommandOrder(u8 commandId);
+s32 SysGetCommandOrder(s32 commandId);
 void SysCopyCommandToUnitStructure(u8 commandId, u8 order);
 void SysAddPairMateriaUnordered(u32 materia1, u32 materia2, u8 arg2, u8 arg3, u8 arg4);
 u8* GetPartySlotArmorMateriaSlots(s32 arg0);
 ActiveCharacterData* SysGetPartyPlayerStructureAddressByPartyId(s32 partyId);
 u8 D_80063020; // %gp_rel
 extern s32 D_80062FBC;
+s32 SysSearchExistedCommand(u8 commandId);
 s32 SysSearchExistedMagic(u8 magicId);
 void SysAddPairMagicWithQuadraMagic(u8 allCount, u8 materiaId, s32 ap);
 void SysAddPairMasterMagicWithQuadraMagic(u8 allCount);
@@ -328,51 +332,478 @@ void SysAddPairMateriaWithSlotCheck(u8 slot1, u8 slot2, u32 materia1, u32 materi
     }
 }
 
-INCLUDE_ASM("asm/us/main/nonmatchings/17238", SysAddPairMateriaUnordered);
+void SysAddPairMateriaOrdered(u32 materia1, u32 materia2, u8 arg2, u8 arg3);
+void SysAddPairMateriaUnordered(u32 materia1, u32 materia2, u8 arg2, u8 arg3, u8 arg4) {
+    u8 type[2];
+    u8 id[2];
 
-INCLUDE_ASM("asm/us/main/nonmatchings/17238", SysAddPairMateriaOrdered);
+    id[0] = materia1;
+    type[0] = g_MateriaData[id[0]].materiaType & 0xF;
+    id[1] = materia2;
+    type[1] = g_MateriaData[id[1]].materiaType & 0xF;
+    if (id[0] == 0xFF || id[1] == 0xFF) {
+        return;
+    }
+    // exactly one of the two is a support materia
+    if ((type[0] == 5 || type[1] == 5) && (type[0] != 5 || type[1] != 5)) {
+        if (type[0] == 5) {
+            SysAddPairMateriaOrdered(materia1, materia2, arg3, arg4);
+        } else {
+            SysAddPairMateriaOrdered(materia2, materia1, arg2, arg4);
+        }
+    }
+}
 
-INCLUDE_ASM("asm/us/main/nonmatchings/17238", SysAddPairWithElemental);
+// No parameter list: the third parameter is a `Materia` struct, and the caller below passes the same word as `u32`.
+void SysAddPairWithQuadraMagic();
+void SysAddPairWithAll(s32 arg0, s32 allCount, u32 materia);
+void SysAddPairWithMpTurbo(s32 level, u32 materia);
+void SysAddPairFlagToCommandMagicSummon(u32 materia);
+void SysAddPairWithSneakFinalAttack(s32 arg0, s32 arg1, u32 materia);
+void SysAddPairWithMagicCounter(s32 arg0, s32 arg1, u32 materia);
+void SysAddPairWithCounter(s32 arg0, s32 arg1, u32 materia);
+void SysAddPairWithElemental(u8 arg0, u32 materia, u8 arg2);
+void SysAddPairWithAddedEffect(u8 arg0, u32 materia, u8 arg2);
 
-INCLUDE_ASM("asm/us/main/nonmatchings/17238", SysAddPairWithAddedEffect);
+void SysAddPairMateriaOrdered(u32 materia1, u32 materia2, u8 arg2, u8 arg3) {
+    u8 id;
+    s32 ap;
+    u8 stars;
+    s32 i;
 
-INCLUDE_ASM("asm/us/main/nonmatchings/17238", SysAddPairWithCounter);
+    id = materia1;
+    ap = materia1 >> 8;
+    stars = SysGetMateriaActivatedStars(id, ap);
+    for (i = 0; i < 5; i++) {
+        D_80062E54[i] = g_MateriaData[id].materiaAttributes[i + 1];
+    }
+    switch (g_MateriaData[id].materiaAttributes[0]) {
+    case 0x63:
+        SysAddPairWithQuadraMagic(id, stars, materia2);
+        break;
+    case 0x51:
+        SysAddPairWithAll(id, stars, materia2);
+        break;
+    case 0x59:
+        *(u8*)&D_80062E78 = 1;
+        SysAddPairFlagToCommandMagicSummon(materia2);
+        break;
+    case 0x5A:
+        *(u8*)&D_80062E78 = 2;
+        SysAddPairFlagToCommandMagicSummon(materia2);
+        break;
+    case 0x58:
+        SysAddPairWithMpTurbo(stars, materia2);
+        break;
+    case 0x5D:
+        *(u8*)&D_80062E78 = 8;
+        SysAddPairFlagToCommandMagicSummon(materia2);
+        break;
+    case 0x5C:
+        *(u8*)&D_80062E78 = 0x10;
+        SysAddPairFlagToCommandMagicSummon(materia2);
+        break;
+    case 0x57:
+        D_80062E84 = 1;
+        SysAddPairWithSneakFinalAttack(id, stars, materia2);
+        break;
+    case 0x56:
+        D_80062E84 = 4;
+        SysAddPairWithSneakFinalAttack(id, stars, materia2);
+        break;
+    case 0x55:
+        D_80062E84 = 7;
+        SysAddPairWithMagicCounter(id, stars, materia2);
+        break;
+    case 0x54:
+        D_80062E84 = 8;
+        SysAddPairWithCounter(id, stars, materia2);
+        break;
+    case 0x5E:
+        SysAddPairWithElemental(stars, materia2, arg3);
+        break;
+    case 0x5F:
+        SysAddPairWithAddedEffect(stars, materia2, arg3);
+        break;
+    }
+}
 
-INCLUDE_ASM("asm/us/main/nonmatchings/17238", SysAddPairWithMagicCounter);
+void SysAddPairWithElemental(u8 arg0, u32 materia, u8 arg2) {
+    u8 id;
+    u8 elementIndex;
+    u16 element;
 
-INCLUDE_ASM("asm/us/main/nonmatchings/17238", SysAddPairWithSneakFinalAttack);
+    id = materia;
+    elementIndex = g_MateriaData[id].elementIndex;
+    if (elementIndex < 32) {
+        element = g_ElementIdToBitmask[elementIndex];
+        if (arg2 == 0) {
+            D_80062E60->physicalAttackElements |= element;
+        } else {
+            switch (arg0) {
+            case 1:
+                D_80062E60->halvedElements |= element;
+                break;
+            case 2:
+                D_80062E60->nullifiedElements |= element;
+                break;
+            case 3: // inferred: the compare tree needs a third case above 2
+            default:
+                D_80062E60->absorbedElements |= element;
+                break;
+            }
+        }
+    }
+}
 
-INCLUDE_ASM("asm/us/main/nonmatchings/17238", SysAddPairMasterMateriaWithCounter);
+void SysAddPairWithAddedEffect(u8 arg0, u32 materia, u8 arg2) {
+    u8 id;
+    s32 statuses;
 
-INCLUDE_ASM("asm/us/main/nonmatchings/17238", SysAddPairCommandWithCounter);
+    id = materia;
+    statuses = g_MateriaData[id].statusEffects[0] + (g_MateriaData[id].statusEffects[1] << 8) +
+               (g_MateriaData[id].statusEffects[2] << 16);
+    if (arg2 == 0) {
+        D_80062E60->physicalAttackStatuses |= statuses;
+    } else {
+        D_80062E60->immuneStatuses |= statuses;
+    }
+}
 
-INCLUDE_ASM("asm/us/main/nonmatchings/17238", SysAddPairMagicWithMagicCounter);
+void SysAddPairCommandWithCounter(u8 arg0, u8 materiaId, s32 ap);
+void SysAddPairMasterMateriaWithCounter(u8 arg0, u8 arg1);
+void SysAddPairWithCounter(s32 arg0, s32 arg1, u32 materia) {
+    u8 id;
+    s32 ap;
+    s32 type;
 
-INCLUDE_ASM("asm/us/main/nonmatchings/17238", SysAddPairSummonWithMagicCounter);
+    id = materia;
+    ap = materia >> 8;
+    type = g_MateriaData[id].materiaType & 0xF;
+    D_80062E88 = 0;
+    switch (type) {
+    case 6:
+        SysAddPairCommandWithCounter(arg1, id, ap);
+        break;
+    case 8:
+        SysAddPairMasterMateriaWithCounter(arg1, 0xFD);
+        break;
+    }
+}
 
-INCLUDE_ASM("asm/us/main/nonmatchings/17238", SysAddPairSummonWithMpTurbo);
+void SysAddPairMagicWithMagicCounter(u8 arg0, u8 materiaId, s32 ap);
+void SysAddPairSummonWithMagicCounter(u8 arg0, u8 materiaId, s32 ap);
+void SysAddPairWithMagicCounter(s32 arg0, s32 arg1, u32 materia) {
+    u8 id;
+    s32 ap;
+    s32 type;
 
-INCLUDE_ASM("asm/us/main/nonmatchings/17238", SysAddPairMasterSummonWithMpTurbo);
+    id = materia;
+    ap = materia >> 8;
+    type = g_MateriaData[id].materiaType & 0xF;
+    D_80062E88 = 0;
+    switch (type) {
+    case 9:
+        SysAddPairMagicWithMagicCounter(arg1, id, ap);
+        break;
+    case 0xA:
+        SysAddPairMasterMateriaWithCounter(arg1, 0xFE);
+        break;
+    case 0xB:
+        SysAddPairSummonWithMagicCounter(arg1, id, ap);
+        break;
+    case 0xC:
+        SysAddPairMasterMateriaWithCounter(arg1, 0xFF);
+        break;
+    }
+}
 
-INCLUDE_ASM("asm/us/main/nonmatchings/17238", SysAddPairMasterMagicWithMpTurbo);
+void SysAddPairWithSneakFinalAttack(s32 arg0, s32 arg1, u32 materia) {
+    u8 id;
+    s32 ap;
+    s32 type;
 
-INCLUDE_ASM("asm/us/main/nonmatchings/17238", SysAddPairMagicWithMpTurbo);
+    id = materia;
+    ap = materia >> 8;
+    type = g_MateriaData[id].materiaType & 0xF;
+    D_80062E88 = 0;
+    switch (type) {
+    case 6:
+        D_80062E88 = 1;
+        SysAddPairCommandWithCounter(arg1, id, ap);
+        break;
+    case 8:
+        D_80062E88 = 1;
+        SysAddPairMasterMateriaWithCounter(arg1, 0xFD);
+        break;
+    case 9:
+        SysAddPairMagicWithMagicCounter(arg1, id, ap);
+        break;
+    case 0xA:
+        SysAddPairMasterMateriaWithCounter(arg1, 0xFE);
+        break;
+    case 0xB:
+        SysAddPairSummonWithMagicCounter(arg1, id, ap);
+        break;
+    case 0xC:
+        SysAddPairMasterMateriaWithCounter(arg1, 0xFF);
+        break;
+    }
+}
 
-INCLUDE_ASM("asm/us/main/nonmatchings/17238", SysAddPairWithMpTurbo);
+void SysAddPairMasterMateriaWithCounter(u8 arg0, u8 arg1) {
+    if (D_80062E80 != 8) {
+        D_80062E60->enabledCounters[D_80062E80].counterType = (u8)D_80062E84 + (u8)D_80062E88;
+        D_80062E60->enabledCounters[D_80062E80].battleCommand = arg1;
+        D_80062E60->enabledCounters[D_80062E80++].materiaAttribute = D_80062E54[arg0 - 1];
+    }
+}
 
-INCLUDE_ASM("asm/us/main/nonmatchings/17238", SysAddPairFlagToCommandMagicSummon);
+void SysAddPairCommandWithCounter(u8 arg0, u8 materiaId, s32 ap) {
+    SysGetMateriaActivatedStars(materiaId, ap);
+    // Two case ranges: the original tests 5, 7, 13 and 8 in that order, and has no jump table.
+    switch (g_MateriaData[materiaId].materiaAttributes[0]) {
+    case 5 ... 6:
+    case 8 ... 12:
+        if (SysSearchExistedCommand(g_MateriaData[materiaId].materiaAttributes[0]) != -1) {
+            if (D_80062E80 != 8) {
+                D_80062E60->enabledCounters[D_80062E80].counterType = (u8)D_80062E84 + (u8)D_80062E88;
+                D_80062E60->enabledCounters[D_80062E80].battleCommand = g_MateriaData[materiaId].materiaAttributes[0];
+                D_80062E60->enabledCounters[D_80062E80++].materiaAttribute = D_80062E54[arg0 - 1];
+            }
+        }
+        break;
+    }
+    switch (g_MateriaData[materiaId].materiaAttributes[1]) {
+    case 7:
+    case 0x11:
+        if (SysSearchExistedCommand(g_MateriaData[materiaId].materiaAttributes[1]) != -1) {
+            if (D_80062E80 != 8) {
+                D_80062E60->enabledCounters[D_80062E80].counterType = (u8)D_80062E84 + (u8)D_80062E88;
+                D_80062E60->enabledCounters[D_80062E80].battleCommand = g_MateriaData[materiaId].materiaAttributes[1];
+                D_80062E60->enabledCounters[D_80062E80++].materiaAttribute = D_80062E54[arg0 - 1];
+            }
+        }
+        break;
+    }
+}
 
-INCLUDE_ASM("asm/us/main/nonmatchings/17238", SysAddPairFlagToSummon);
+void SysAddPairMagicWithMagicCounter(u8 arg0, u8 materiaId, s32 ap) {
+    s32 i;
 
-INCLUDE_ASM("asm/us/main/nonmatchings/17238", SysAddPairFlagToAllSummons);
+    for (i = SysGetMateriaActivatedStars(materiaId, ap); i > 0; i--) {
+        if (g_MateriaData[materiaId].materiaAttributes[i - 1] != 0xFF) {
+            if (D_80062E80 != 8) {
+                D_80062E60->enabledCounters[D_80062E80].counterType = (u8)D_80062E84 + (u8)D_80062E88;
+                D_80062E60->enabledCounters[D_80062E80].battleCommand =
+                    g_MateriaData[materiaId].materiaAttributes[i - 1];
+                D_80062E60->enabledCounters[D_80062E80++].materiaAttribute = D_80062E54[arg0 - 1];
+            }
+            break;
+        }
+    }
+}
 
-INCLUDE_ASM("asm/us/main/nonmatchings/17238", SysAddPairFlagToActiveCommand);
+void SysAddPairSummonWithMagicCounter(u8 arg0, u8 materiaId, s32 ap) {
+    SysGetMateriaActivatedStars(materiaId, ap);
+    if (D_80062E80 != 8) {
+        D_80062E60->enabledCounters[D_80062E80].counterType = (u8)D_80062E84 + (u8)D_80062E88;
+        D_80062E60->enabledCounters[D_80062E80].battleCommand = g_MateriaData[materiaId].materiaAttributes[0];
+        D_80062E60->enabledCounters[D_80062E80++].materiaAttribute = D_80062E54[arg0 - 1];
+    }
+}
 
-INCLUDE_ASM("asm/us/main/nonmatchings/17238", SysAddPairFlagToAllActiveCommands);
+void SysAddPairSummonWithMpTurbo(u8 level, u8 materiaId, s32 ap) {
+    s32 i;
+    s32 turbo;
+    u8 costModifier;
 
-INCLUDE_ASM("asm/us/main/nonmatchings/17238", SysAddPairFlagToAllMagics);
+    for (i = SysGetMateriaActivatedStars(materiaId, ap); i > 0; i--) {
+        costModifier = D_80062E60->enabledMagic[g_MateriaData[materiaId].materiaAttributes[i - 1]].costModifier;
+        turbo = (costModifier >> 5) + level;
+        if (turbo > 5) {
+            turbo = 5;
+        }
+        D_80062E60->enabledMagic[g_MateriaData[materiaId].materiaAttributes[i - 1]].costModifier =
+            (costModifier & 0x1F) | ((turbo & 7) << 5);
+    }
+}
 
-INCLUDE_ASM("asm/us/main/nonmatchings/17238", SysAddPairFlagToMagic);
+void SysAddPairMasterSummonWithMpTurbo(u8 level) {
+    s32 i;
+    s32 turbo;
+    u8 costModifier;
+
+    for (i = 0; i < NUM_SUMMONS; i++) {
+        costModifier = D_80062E60->enabledMagic[NUM_MAGICS + i].costModifier;
+        turbo = (costModifier >> 5) + level;
+        if (turbo > 5) {
+            turbo = 5;
+        }
+        D_80062E60->enabledMagic[NUM_MAGICS + i].costModifier = (costModifier & 0x1F) | ((turbo & 7) << 5);
+    }
+}
+
+void SysAddPairMasterMagicWithMpTurbo(u8 level) {
+    s32 i;
+    s32 foundIdx;
+    s32 turbo;
+    u8 costModifier;
+
+    for (i = 0; i < NUM_MAGICS; i++) {
+        foundIdx = SysSearchExistedMagic(i);
+        if (foundIdx != -1) {
+            costModifier = D_80069554[foundIdx].costModifier;
+            turbo = (costModifier >> 5) + level;
+            if (turbo > 5) {
+                turbo = 5;
+            }
+            D_80069554[foundIdx].costModifier = (costModifier & 0x1F) | ((turbo & 7) << 5);
+        }
+    }
+}
+
+void SysAddPairMagicWithMpTurbo(u8 level, u8 materiaId, s32 ap) {
+    s32 i;
+    s32 foundIdx;
+    s32 turbo;
+    u8 costModifier;
+
+    for (i = SysGetMateriaActivatedStars(materiaId, ap); i > 0; i--) {
+        foundIdx = SysSearchExistedMagic(g_MateriaData[materiaId].materiaAttributes[i - 1]);
+        if (foundIdx != -1) {
+            costModifier = D_80069554[foundIdx].costModifier;
+            turbo = (costModifier >> 5) + level;
+            if (turbo > 5) {
+                turbo = 5;
+            }
+            D_80069554[foundIdx].costModifier = (costModifier & 0x1F) | ((turbo & 7) << 5);
+        }
+    }
+}
+
+void SysAddPairWithMpTurbo(s32 level, u32 materia) {
+    u8 id;
+    s32 ap;
+
+    id = materia;
+    ap = materia >> 8;
+    switch (g_MateriaData[id].materiaType & 0xF) {
+    case 9:
+        SysAddPairMagicWithMpTurbo(level, id, ap);
+        break;
+    case 0xA:
+        SysAddPairMasterMagicWithMpTurbo(level);
+        break;
+    case 0xB:
+        SysAddPairSummonWithMpTurbo(level, id, ap);
+        break;
+    case 0xC:
+        SysAddPairMasterSummonWithMpTurbo(level);
+        break;
+    }
+}
+
+void SysAddPairFlagToActiveCommand(u8 materiaId, s32 ap);
+void SysAddPairFlagToAllActiveCommands(void);
+void SysAddPairFlagToMagic(u8 materiaId, s32 ap);
+void SysAddPairFlagToAllMagics(void);
+void SysAddPairFlagToSummon(u8 materiaId, s32 ap);
+void SysAddPairFlagToAllSummons(void);
+void SysAddPairFlagToCommandMagicSummon(u32 materia) {
+    u8 id;
+    s32 ap;
+
+    id = materia;
+    ap = materia >> 8;
+    switch (g_MateriaData[id].materiaType & 0xF) {
+    case 6:
+        SysAddPairFlagToActiveCommand(id, ap);
+        break;
+    case 8:
+        SysAddPairFlagToAllActiveCommands();
+        break;
+    case 9:
+        SysAddPairFlagToMagic(id, ap);
+        break;
+    case 10:
+        SysAddPairFlagToAllMagics();
+        break;
+    case 11:
+        SysAddPairFlagToSummon(id, ap);
+        break;
+    case 12:
+        SysAddPairFlagToAllSummons();
+        break;
+    }
+}
+
+void SysAddPairFlagToSummon(u8 materiaId, s32 ap) {
+    s32 i;
+
+    for (i = SysGetMateriaActivatedStars(materiaId, ap); i > 0; i--) {
+        D_80062E60->enabledMagic[g_MateriaData[materiaId].materiaAttributes[i - 1]].costModifier |= D_80062E78;
+    }
+}
+
+void SysAddPairFlagToAllSummons(void) {
+    s32 i;
+
+    for (i = 0; i < NUM_SUMMONS; i++) {
+        D_80062E60->enabledMagic[NUM_MAGICS + i].costModifier |= D_80062E78;
+    }
+}
+
+void SysAddPairFlagToActiveCommand(u8 materiaId, s32 ap) {
+    s32 foundIdx;
+
+    foundIdx = SysSearchExistedCommand(g_MateriaData[materiaId].materiaAttributes[0]);
+    if (foundIdx != -1) {
+        D_80069508[foundIdx].materiaEffectFlags |= D_80062E78;
+    }
+    if (g_MateriaData[materiaId].materiaAttributes[1] == 7 || g_MateriaData[materiaId].materiaAttributes[1] == 17) {
+        foundIdx = SysSearchExistedCommand(g_MateriaData[materiaId].materiaAttributes[1]);
+        if (foundIdx != -1) {
+            D_80069508[foundIdx].materiaEffectFlags |= D_80062E78;
+        }
+    }
+}
+
+void SysAddPairFlagToAllActiveCommands(void) {
+    s32 i;
+    s32 foundIdx;
+
+    for (i = 0; i < NUM_BATTLE_COMMANDS; i++) {
+        foundIdx = SysSearchExistedCommand(D_80069508[i].id);
+        if (foundIdx != -1) {
+            D_80069508[foundIdx].materiaEffectFlags |= D_80062E78;
+        }
+    }
+}
+
+void SysAddPairFlagToAllMagics(void) {
+    s32 i;
+    s32 foundIdx;
+
+    for (i = 0; i < NUM_MAGICS; i++) {
+        foundIdx = SysSearchExistedMagic(i);
+        if (foundIdx != -1) {
+            D_80069554[foundIdx].costModifier |= D_80062E78;
+        }
+    }
+}
+
+void SysAddPairFlagToMagic(u8 materiaId, s32 ap) {
+    s32 i;
+    s32 foundIdx;
+
+    for (i = SysGetMateriaActivatedStars(materiaId, ap); i > 0; i--) {
+        foundIdx = SysSearchExistedMagic(g_MateriaData[materiaId].materiaAttributes[i - 1]);
+        if (foundIdx != -1) {
+            D_80069554[foundIdx].costModifier |= D_80062E78;
+        }
+    }
+}
 
 void SysAddPairWithQuadraMagic(s32 arg0, s32 allCount, Materia materia) {
     s32 materiaId;
@@ -439,11 +870,47 @@ void SysAddPairMasterSummonWithQuadraMagic(u8 allCount) {
     }
 }
 
-INCLUDE_ASM("asm/us/main/nonmatchings/17238", SysAddPairWithAll);
+void SysAddPairMagicWithAll(u8 allCount, u8 materiaId, s32 ap);
+void SysAddPairMasterMagicWithAll(u8 allCount);
+void SysAddPairWithAll(s32 arg0, s32 allCount, u32 materia) {
+    u8 id;
+    s32 ap;
 
-INCLUDE_ASM("asm/us/main/nonmatchings/17238", SysAddPairMasterMagicWithAll);
+    id = materia;
+    ap = materia >> 8;
+    switch (g_MateriaData[id].materiaType & 0xF) {
+    case 9:
+        SysAddPairMagicWithAll(allCount, id, ap);
+        break;
+    case 0xA:
+        SysAddPairMasterMagicWithAll(allCount);
+        break;
+    }
+}
 
-INCLUDE_ASM("asm/us/main/nonmatchings/17238", SysAddPairMagicWithAll);
+void SysAddPairMasterMagicWithAll(u8 allCount) {
+    s32 i;
+    s32 foundIdx;
+
+    for (i = 0; i < NUM_MAGICS; i++) {
+        foundIdx = SysSearchExistedMagic(i);
+        if (foundIdx != -1) {
+            D_80069554[foundIdx].quadCount += allCount;
+        }
+    }
+}
+
+void SysAddPairMagicWithAll(u8 allCount, u8 materiaId, s32 ap) {
+    s32 i;
+    s32 foundIdx;
+
+    for (i = SysGetMateriaActivatedStars(materiaId, ap); i > 0; i--) {
+        foundIdx = SysSearchExistedMagic(g_MateriaData[materiaId].materiaAttributes[i - 1]);
+        if (foundIdx != -1) {
+            D_80069554[foundIdx].quadCount += allCount;
+        }
+    }
+}
 
 s32 SysSearchExistedCommand(u8 commandId) {
     s32 i;
@@ -567,31 +1034,219 @@ void SysParseMateriaEquip(u32 materia) {
     }
 }
 
-INCLUDE_ASM("asm/us/main/nonmatchings/17238", SysAddMateriaEquipStatBonus);
+void SysAddMateriaEquipStatBonus(u8 materiaId) {
+    Unk80062F7C* attr;
 
-INCLUDE_ASM("asm/us/main/nonmatchings/17238", SysAddMateriaX2);
+    if (D_80063020 == 0) {
+        if (g_MateriaData[materiaId].equipEffect != 0xFF) {
+            D_800694FC[0] += D_80049060[g_MateriaData[materiaId].equipEffect][0];
+            D_800694FC[1] += D_80049060[g_MateriaData[materiaId].equipEffect][1];
+            D_800694FC[2] += D_80049060[g_MateriaData[materiaId].equipEffect][2];
+            D_800694FC[3] += D_80049060[g_MateriaData[materiaId].equipEffect][3];
+            D_800694FC[4] += D_80049060[g_MateriaData[materiaId].equipEffect][4];
+            D_800694FC[5] += D_80049060[g_MateriaData[materiaId].equipEffect][5];
+            D_800694E4[8] += D_80049060[g_MateriaData[materiaId].equipEffect][6];
+            D_800694E4[9] += D_80049060[g_MateriaData[materiaId].equipEffect][7];
+        }
+    } else if (g_MateriaData[materiaId].equipEffect != 0xFF) {
+        attr = D_80062F7C;
+        attr->unkA[0] = D_80049060[g_MateriaData[materiaId].equipEffect][0];
+        attr->unkA[1] = D_80049060[g_MateriaData[materiaId].equipEffect][1];
+        attr->unkA[2] = D_80049060[g_MateriaData[materiaId].equipEffect][2];
+        attr->unkA[3] = D_80049060[g_MateriaData[materiaId].equipEffect][3];
+        attr->unkA[4] = D_80049060[g_MateriaData[materiaId].equipEffect][4];
+        attr->unkA[5] = D_80049060[g_MateriaData[materiaId].equipEffect][5];
+        attr->unkA[6] = D_80049060[g_MateriaData[materiaId].equipEffect][6];
+        attr->unkA[7] = D_80049060[g_MateriaData[materiaId].equipEffect][7];
+    }
+}
 
+void SysAddMateria12(u8 materiaLevel, u8 materiaId);
+void SysAddMateriaX2(u8 materiaSubType, u8 materiaId, s32 materiaAp) {
+    u8 materiaLevel;
+
+    materiaLevel = SysGetMateriaActivatedStars(materiaId, materiaAp);
+    if (materiaSubType == 1) {
+        SysAddMateria12(materiaLevel, materiaId);
+    }
+}
+
+void SysAddMateriaLongRange(u8 materiaLevel);
 static void SysAddMateria30(u8 arg0, u8 arg1) {
     if (arg1 == 0xB) {
         SysAddMateriaLongRange(arg0);
     }
 }
 
-INCLUDE_ASM("asm/us/main/nonmatchings/17238", SysAddMateriaCounterAttack);
-
-INCLUDE_ASM("asm/us/main/nonmatchings/17238", SysAddMateriaLongRange);
-
-INCLUDE_ASM("asm/us/main/nonmatchings/17238", SysAddMateria12);
-
-INCLUDE_ASM("asm/us/main/nonmatchings/17238", SysAddMateriaX3);
-
-INCLUDE_ASM("asm/us/main/nonmatchings/17238", SysAddMateriaX5);
-
-INCLUDE_ASM("asm/us/main/nonmatchings/17238", SysAddMateria35);
-
-INCLUDE_ASM("asm/us/main/nonmatchings/17238", SysAddMateria25);
-
 s8 D_80062FFC; // %gp_rel
+void SysAddMateriaCounterAttack(u8 materiaLevel, u8 materiaId) {
+    if (D_80063020 == 0) {
+        if (D_80062E80 != 8) {
+            D_80062E60->enabledCounters[D_80062E80].counterType = 9;
+            D_80062E60->enabledCounters[D_80062E80].battleCommand = 9;
+            D_80062E60->enabledCounters[D_80062E80++].materiaAttribute =
+                g_MateriaData[materiaId].materiaAttributes[materiaLevel];
+        }
+        return;
+    }
+    D_80062FFC = 0x12;
+}
+
+void SysAddMateriaLongRange(u8 materiaLevel) {
+    if (D_80063020 == 0) {
+        D_80062E60->characterFlags |= CHARFLAG_LONG_RANGE;
+        return;
+    }
+    D_80062FFC = 0x12;
+}
+
+void SysAddMateria12(u8 materiaLevel, u8 materiaId) {
+    Unk80062F7C* attr;
+    s32 i;
+
+    if (D_80063020 == 0) {
+        for (i = materiaLevel - 1; i > 0; i--) {
+            if (g_MateriaData[materiaId].materiaAttributes[i] != 0xFF) {
+                break;
+            }
+        }
+        D_80069508[0].id = g_MateriaData[materiaId].materiaAttributes[i];
+        return;
+    }
+    attr = D_80062F7C;
+    for (i = 0; i < 5; i++) {
+        attr->materiaAttributes[i].value = g_MateriaData[materiaId].materiaAttributes[i];
+        attr->materiaAttributes[i].selected = 0;
+    }
+    if (attr->unk1 == materiaLevel) {
+        attr->materiaAttributes[materiaLevel - 2].selected = 1;
+    } else {
+        attr->materiaAttributes[materiaLevel - 1].selected = 1;
+    }
+    D_80062FFC = 0x13;
+}
+
+void SysAddMateriaX3(u8 materiaSubType, u8 materiaId, s32 materiaAp) {
+    Unk80062F7C* attr;
+    s32 stars;
+    s32 index;
+
+    stars = SysGetMateriaActivatedStars(materiaId, materiaAp);
+    if (D_80063020 == 0) {
+        switch (g_MateriaData[materiaId].materiaAttributes[0]) {
+        case 0x15:
+            *(u8*)&D_80062E8C = 2;
+            index = SysSearchExistedCommand(2);
+            if (index == -1) {
+                D_80069508[SysAddCommandToTemp(2)].allCount = stars;
+            } else {
+                D_80069508[index].id = 2;
+                D_80069508[index].allCount = stars;
+            }
+            break;
+        case 0x16:
+            *(u8*)&D_80062E90 = 2;
+            index = SysSearchExistedCommand(3);
+            if (index == -1) {
+                D_80069508[SysAddCommandToTemp(3)].allCount = stars;
+            } else {
+                D_80069508[index].id = 3;
+                D_80069508[index].allCount = stars;
+            }
+            break;
+        case 0x17:
+            index = SysSearchExistedCommand(4);
+            D_80069508[index].id = g_MateriaData[materiaId].materiaAttributes[0];
+            D_80069508[index].allCount = stars;
+            break;
+        }
+        return;
+    }
+    D_80062FFC = 0xE;
+    attr = D_80062F7C;
+    attr->materiaAttributes[0].value = g_MateriaData[materiaId].materiaAttributes[0];
+    attr->materiaAttributes[0].selected = stars;
+}
+
+void SysAddMateria25(u8 materiaId, s32 materiaAp);
+void SysAddMateria35(u8 materiaId, s32 materiaAp);
+void SysAddMateriaX5(u8 materiaSubType, u8 materiaId, s32 materiaAp) {
+    switch (materiaSubType) {
+    case 2:
+        SysAddMateria25(materiaId, materiaAp);
+        break;
+    case 3:
+        SysAddMateria35(materiaId, materiaAp);
+        break;
+    }
+}
+
+void SysAddMateria35(u8 materiaId, s32 materiaAp) {
+    Unk80062F7C* attr;
+    s32 stars;
+
+    stars = SysGetMateriaActivatedStars(materiaId, materiaAp);
+    if (D_80063020) {
+        attr = D_80062F7C;
+        attr->materiaAttributes[0].value = g_MateriaData[materiaId].materiaAttributes[0];
+        attr->materiaAttributes[0].selected = stars;
+        switch (g_MateriaData[materiaId].materiaAttributes[0]) {
+        case 0x57:
+            D_80062FFC = 0x10;
+            break;
+        case 0x51:
+        case 0x63:
+            D_80062FFC = 0xF;
+            break;
+        }
+    }
+}
+
+void SysAddMateria25(u8 materiaId, s32 materiaAp) {
+    Unk80062F7C* attr;
+    s32 stars;
+
+    stars = SysGetMateriaActivatedStars(materiaId, materiaAp);
+    if (D_80063020) {
+        attr = D_80062F7C;
+        attr->materiaAttributes[0].value = g_MateriaData[materiaId].materiaAttributes[0];
+        attr->materiaAttributes[0].selected = stars * 10;
+        switch (g_MateriaData[materiaId].materiaAttributes[0]) {
+        case 0x64:
+            D_80062FFC = 0x10;
+            break;
+        case 0x58:
+            D_80062FFC = 0x10;
+            break;
+        case 0x59:
+            D_80062FFC = 0x10;
+            break;
+        case 0x5A:
+            D_80062FFC = 0x10;
+            break;
+        case 0x56:
+            D_80062FFC = 0x10;
+            break;
+        case 0x5C:
+            D_80062FFC = 0x10;
+            break;
+        case 0x5D:
+            D_80062FFC = 0x10;
+            break;
+        case 0x5E:
+            D_80062FFC = 0x10;
+            break;
+        case 0x5F:
+            D_80062FFC = 0x10;
+            break;
+        case 0x54:
+        case 0x55:
+            D_80062FFC = 0xF;
+            break;
+        }
+    }
+}
+
 void SysAddMateriaX4(u8 arg0, s32 arg1) {
     SysGetMateriaActivatedStars(arg0, arg1);
     if (D_80063020) {
@@ -622,15 +1277,58 @@ void SysAddMateriaX7(s32 arg0, s32 arg1, s32 arg2) {
     D_80062FFC = 8;
 }
 
-INCLUDE_ASM("asm/us/main/nonmatchings/17238", SysAddMateriaX8);
+void SysAddMateriaX8(void) {
+    if (D_80063020 == 0) {
+        SysAddCommandToTemp(5);
+        SysAddCommandToTemp(6);
+        SysAddCommandToTemp(7);
+        SysAddCommandToTemp(9);
+        SysAddCommandToTemp(10);
+        SysAddCommandToTemp(11);
+        SysAddCommandToTemp(12);
+        return;
+    }
+    D_80062FFC = 5;
+}
 
-INCLUDE_ASM("asm/us/main/nonmatchings/17238", SysAddMateriaXa);
+void SysAddMateriaXa(void) {
+    s32 i;
 
-INCLUDE_ASM("asm/us/main/nonmatchings/17238", SysAddMateriaXc);
+    if (D_80063020 == 0) {
+        for (i = 0; i < 0x38; i++) {
+            SysAddMagicToTemp(i);
+        }
+        SysAddCommandToTemp(2);
+        if (*(u8*)&D_80062E8C == 0) {
+            *(u8*)&D_80062E8C = 1;
+        }
+        return;
+    }
+    D_80062FFC = 6;
+}
 
-void SysAddMateria00(u8, s32);
-void SysAddMateria20(u8, s32);
-void SysAddMateria40(u8, s32);
+void SysAddMateriaXc(void) {
+    s32 i;
+
+    if (D_80063020 == 0) {
+        for (i = 0; i < 16; i++) {
+            D_800694B4[i] = 0xFF;
+        }
+        for (i = 0x38; i < 0x48; i++) {
+            SysAddMagicSummonSkillToUnitStructure(i - 0x38, i, i);
+        }
+        SysAddCommandToTemp(3);
+        if (*(u8*)&D_80062E90 == 0) {
+            *(u8*)&D_80062E90 = 1;
+        }
+        return;
+    }
+    D_80062FFC = 7;
+}
+
+void SysAddMateria00(u8 materiaId, s32 materiaAp);
+void SysAddMateria20(u8 materiaId, s32 materiaAp);
+void SysAddMateria40(u8 materiaId, s32 materiaAp);
 static void SysAddMateriaX0(u8 materiaSubType, u8 materiaId, s32 materiaAp) {
     u8 id;
     u8 materiaLevel;
@@ -653,17 +1351,143 @@ static void SysAddMateriaX0(u8 materiaSubType, u8 materiaId, s32 materiaAp) {
     }
 }
 
-INCLUDE_ASM("asm/us/main/nonmatchings/17238", SysAddMateria00);
+void SysAddMateria00(u8 materiaId, s32 materiaAp) {
+    SysGetMateriaActivatedStars(materiaId, materiaAp);
+    if (D_80063020 == 0) {
+        if (g_MateriaData[materiaId].materiaAttributes[0] == 0x62) {
+            D_80062E60->characterFlags |= CHARFLAG_HP_MP_SWAP;
+        }
+        if (g_MateriaData[materiaId].materiaAttributes[0] == 0xC) {
+            D_80062E60->characterFlags |= 1;
+        }
+        return;
+    }
+    if (g_MateriaData[materiaId].materiaAttributes[0] == 0x62) {
+        D_80062FFC = 0x11;
+    }
+    if (g_MateriaData[materiaId].materiaAttributes[0] == 0xC) {
+        D_80062FFC = 0x11;
+    }
+}
 
-INCLUDE_ASM("asm/us/main/nonmatchings/17238", SysAddMateria20);
+void SysAddMateria20(u8 materiaId, s32 materiaAp) {
+    Unk80062F7C* attr;
+    s32 stars;
 
-INCLUDE_ASM("asm/us/main/nonmatchings/17238", SysAddMateria40);
+    stars = SysGetMateriaActivatedStars(materiaId, materiaAp);
+    if (materiaId == 13) {
+        SysAddMateriaCounterAttack(stars, materiaId);
+        return;
+    }
+    if (D_80063020 == 0) {
+        D_800694E4[g_MateriaData[materiaId].materiaAttributes[0]] += g_MateriaData[materiaId].materiaAttributes[stars];
+        return;
+    }
+    attr = D_80062F7C;
+    attr->materiaAttributes[0].value = g_MateriaData[materiaId].materiaAttributes[0];
+    attr->materiaAttributes[0].selected = g_MateriaData[materiaId].materiaAttributes[stars];
+    D_80062FFC = 4;
+}
 
-INCLUDE_ASM("asm/us/main/nonmatchings/17238", SysAddMateriaX1);
+void SysAddMateria40(u8 materiaId, s32 materiaAp) {
+    Unk80062F7C* attr;
+    s32 i;
+    s32 value;
 
-INCLUDE_ASM("asm/us/main/nonmatchings/17238", SysAddMateria21);
+    for (i = SysGetMateriaActivatedStars(materiaId, materiaAp); i > 0; i--) {
+        if (g_MateriaData[materiaId].materiaAttributes[i] != 0xFF) {
+            value = g_MateriaData[materiaId].materiaAttributes[i];
+            break;
+        }
+    }
+    if (D_80063020 == 0) {
+        D_800694E4[g_MateriaData[materiaId].materiaAttributes[0]] += value;
+        return;
+    }
+    attr = D_80062F7C;
+    attr->materiaAttributes[0].value = g_MateriaData[materiaId].materiaAttributes[0];
+    attr->materiaAttributes[0].selected = value;
+    D_80062FFC = 0xD;
+}
 
-INCLUDE_ASM("asm/us/main/nonmatchings/17238", SysAddMateria41);
+void SysAddMateriaX1(u8 materiaSubType, u8 materiaId, s32 materiaAp) {
+    switch (materiaSubType) {
+    case 4:
+        SysAddMateria41(materiaId, materiaAp);
+        break;
+    case 2:
+        SysAddMateria21(materiaId, materiaAp);
+        break;
+    }
+}
+
+void SysAddMateria21(u8 materiaId, s32 materiaAp) {
+    Unk80062F7C* attr;
+    s32 stars;
+    s32 i;
+    s32 value;
+
+    stars = SysGetMateriaActivatedStars(materiaId, materiaAp);
+    for (i = stars; i > 0; i--) {
+        if (g_MateriaData[materiaId].materiaAttributes[i] != 0xFF) {
+            value = g_MateriaData[materiaId].materiaAttributes[i];
+            break;
+        }
+    }
+    if (D_80063020 == 0) {
+        D_80062E6C[g_MateriaData[materiaId].materiaAttributes[0]] += value;
+        if (materiaId == 10) {
+            if (D_80062E6C[3] > 0x55) {
+                D_80062E6C[3] = 0x55;
+            }
+            if (stars == 5) {
+                D_80062E5C = 1;
+            }
+        }
+        return;
+    }
+    attr = D_80062F7C;
+    attr->materiaAttributes[0].value = g_MateriaData[materiaId].materiaAttributes[0];
+    attr->materiaAttributes[0].selected = stars;
+    D_80062FFC = 0xA;
+}
+
+void SysAddMateria41(u8 materiaId, s32 materiaAp) {
+    Unk80062F7C* attr;
+    s32 stars;
+    s32 i;
+    s32 value;
+    s32 bonus;
+
+    stars = SysGetMateriaActivatedStars(materiaId, materiaAp);
+    if (materiaId == 7) {
+        for (i = stars; i > 0; i--) {
+            if (g_MateriaData[materiaId].materiaAttributes[i] != 0xFF) {
+                bonus = g_MateriaData[materiaId].materiaAttributes[i];
+                break;
+            }
+        }
+    } else {
+        for (i = stars; i > 0; i--) {
+            if (g_MateriaData[materiaId].materiaAttributes[i] != 0xFF) {
+                value = g_MateriaData[materiaId].materiaAttributes[i];
+                break;
+            }
+        }
+    }
+    if (D_80063020 == 0) {
+        if (materiaId == 7) {
+            D_80062E74 += bonus;
+        } else {
+            D_80062E6C[g_MateriaData[materiaId].materiaAttributes[0]] += value;
+        }
+        return;
+    }
+    attr = D_80062F7C;
+    attr->materiaAttributes[0].value = g_MateriaData[materiaId].materiaAttributes[0];
+    attr->materiaAttributes[0].selected = value;
+    D_80062FFC = 9;
+}
 
 s32 D_80062F10;          // %gp_rel
 Unk80062F7C* D_80062F7C; // %gp_rel
@@ -725,9 +1549,117 @@ void func_8001AE08(void) {
     D_80062E60->preemptiveChance += D_80062E6C[3];
 }
 
-INCLUDE_ASM("asm/us/main/nonmatchings/17238", SysCopyBoostedStatToUnitStructure);
+void SysCopyBoostedStatToUnitStructure(void) {
+    s32 i;
 
-INCLUDE_ASM("asm/us/main/nonmatchings/17238", SysAddMateriaXb);
+    for (i = 0; i < 11; i++) {
+        if (D_800694E4[i] > 100) {
+            D_800694E4[i] = 100;
+        }
+    }
+    if (D_800694E4[10] > 32) {
+        D_800694E4[10] = 32;
+    }
+    for (i = 0; i < 6; i++) {
+        if (!(D_800694FC[i] & 0x8000)) {
+            D_800694FC[i] &= 0xFF;
+        }
+    }
+    D_80069538.strength = D_80069538.strength + D_80069538.strength * D_800694E4[0] / 100 + D_800694FC[0];
+    D_80069538.vitality = D_80069538.vitality + D_80069538.vitality * D_800694E4[1] / 100 + D_800694FC[1];
+    D_80069538.magic = D_80069538.magic + D_80069538.magic * D_800694E4[2] / 100 + D_800694FC[2];
+    D_80069538.spirit = D_80069538.spirit + D_80069538.spirit * D_800694E4[3] / 100 + D_800694FC[3];
+    D_80069538.dexterity = D_80069538.dexterity + D_80069538.dexterity * D_800694E4[4] / 100 + D_800694FC[4];
+    D_80069538.luck = D_80069538.luck + D_80069538.luck * D_800694E4[5] / 100 + D_800694FC[5];
+    D_80069538.baseHp = D_80069538.baseHp + D_80069538.baseHp * D_800694E4[8] / 100;
+    D_80069538.physAttack = D_80069538.physAttack + D_80069538.physAttack * D_800694E4[6] / 100;
+    D_80069538.physDefence = D_80069538.physDefence + D_80069538.physDefence * D_800694E4[7] / 100;
+    D_80069538.baseMp = D_80069538.baseMp + D_80069538.baseMp * D_800694E4[9] / 100;
+    if (D_80069538.strength > 255) {
+        D_80069538.strength = 255;
+    }
+    if (D_80069538.vitality > 255) {
+        D_80069538.vitality = 255;
+    }
+    if (D_80069538.magic > 255) {
+        D_80069538.magic = 255;
+    }
+    if (D_80069538.spirit > 255) {
+        D_80069538.spirit = 255;
+    }
+    if (D_80069538.dexterity > 255) {
+        D_80069538.dexterity = 255;
+    }
+    if (D_80069538.luck > 255) {
+        D_80069538.luck = 255;
+    }
+    if (D_80069538.baseHp > 9999) {
+        D_80069538.baseHp = 9999;
+    }
+    if (D_80069538.baseMp > 999) {
+        D_80069538.baseMp = 999;
+    }
+    if (D_80069538.strength < 0) {
+        D_80069538.strength = 0;
+    }
+    if (D_80069538.vitality < 0) {
+        D_80069538.vitality = 0;
+    }
+    if (D_80069538.magic < 0) {
+        D_80069538.magic = 0;
+    }
+    if (D_80069538.spirit < 0) {
+        D_80069538.spirit = 0;
+    }
+    if (D_80069538.dexterity < 0) {
+        D_80069538.dexterity = 0;
+    }
+    if (D_80069538.luck < 0) {
+        D_80069538.luck = 0;
+    }
+    if (D_80069538.baseHp < 0) {
+        D_80069538.baseHp = 0;
+    }
+    if (D_80069538.baseMp < 0) {
+        D_80069538.baseMp = 0;
+    }
+    D_80062E60->magAttack = D_80069538.magAttack;
+    D_80062E60->magDefence = D_80069538.magDefence;
+    D_80062E60->strength = D_80069538.strength;
+    D_80062E60->vitality = D_80069538.vitality;
+    D_80062E60->magic = D_80069538.magic;
+    D_80062E60->spirit = D_80069538.spirit;
+    D_80062E60->dexterity = D_80069538.dexterity;
+    D_80062E60->luck = D_80069538.luck;
+    D_80062E60->baseHp = D_80069538.baseHp;
+    D_80062E60->baseMp = D_80069538.baseMp;
+    D_80062E60->id = D_800694E4[10];
+    D_80062E60->coverChance = D_800694E4[11];
+}
+
+void SysAddMateriaXb(u8 materiaId, s32 materiaAp) {
+    Unk80062F7C* attr;
+    s32 stars;
+    s32 summonId;
+
+    stars = SysGetMateriaActivatedStars(materiaId, materiaAp);
+    summonId = g_MateriaData[materiaId].materiaAttributes[0];
+    if (D_80063020 == 0) {
+        if (D_800694B4[summonId - 0x38] != 0xFF) {
+            D_800694B4[summonId - 0x38] += stars;
+        }
+        SysAddMagicSummonSkillToUnitStructure(summonId - 0x38, summonId, summonId);
+        SysAddCommandToTemp(3);
+        if (*(u8*)&D_80062E90 == 0) {
+            *(u8*)&D_80062E90 = 1;
+        }
+        return;
+    }
+    attr = D_80062F7C;
+    attr->materiaAttributes[0].value = summonId - 0x38;
+    attr->materiaAttributes[0].selected = stars;
+    D_80062FFC = 2;
+}
 
 void SysCopySummonToUnitStructure(void) {
     s32 i;
@@ -739,13 +1671,94 @@ void SysCopySummonToUnitStructure(void) {
     }
 }
 
-INCLUDE_ASM("asm/us/main/nonmatchings/17238", SysAddMateriaX9);
+void SysAddMateriaX9(u8 materiaId, s32 materiaAp) {
+    Unk80062F7C* attr;
+    s32 stars;
+    s32 i;
 
-INCLUDE_ASM("asm/us/main/nonmatchings/17238", SysAddMateriaX6);
+    stars = SysGetMateriaActivatedStars(materiaId, materiaAp);
+    if (D_80063020 == 0) {
+        for (i = stars - 1; i >= 0; i--) {
+            if (g_MateriaData[materiaId].materiaAttributes[i] != 0xFF) {
+                SysAddMagicToTemp(g_MateriaData[materiaId].materiaAttributes[i]);
+            }
+        }
+        SysAddCommandToTemp(2);
+        if (*(u8*)&D_80062E8C == 0) {
+            *(u8*)&D_80062E8C = 1;
+        }
+        return;
+    }
+    attr = D_80062F7C;
+    for (i = 0; i < 5; i++) {
+        attr->materiaAttributes[i].value = g_MateriaData[materiaId].materiaAttributes[i];
+        attr->materiaAttributes[i].selected = 0;
+    }
+    for (i = 0; i < stars; i++) {
+        attr->materiaAttributes[i].selected = 1;
+    }
+    D_80062FFC = 1;
+}
 
-INCLUDE_ASM("asm/us/main/nonmatchings/17238", SysAddCommandToTemp);
+void SysAddMateriaX6(u8 materiaId, s32 materiaAp) {
+    Unk80062F7C* attr;
+    s32 stars;
+    s32 level;
+    s32 i;
 
-INCLUDE_ASM("asm/us/main/nonmatchings/17238", SysRemoveStealIfMug);
+    stars = SysGetMateriaActivatedStars(materiaId, materiaAp);
+    if (D_80063020 == 0) {
+        for (i = stars - 1; i >= 0; i--) {
+            if (g_MateriaData[materiaId].materiaAttributes[i] != 0xFF) {
+                break;
+            }
+        }
+        SysAddCommandToTemp(g_MateriaData[materiaId].materiaAttributes[i]);
+        return;
+    }
+    attr = D_80062F7C;
+    for (i = 0; i < 5; i++) {
+        attr->materiaAttributes[i].value = g_MateriaData[materiaId].materiaAttributes[i];
+        attr->materiaAttributes[i].selected = 0;
+    }
+    if (attr->unk1 == stars) {
+        level = stars - 2;
+    } else {
+        level = stars - 1;
+    }
+    attr->materiaAttributes[level].selected = 1;
+    D_80062FFC = 3;
+}
+
+s32 SysAddCommandToTemp(s32 commandId) {
+    s32 i;
+
+    for (i = 0; i < NUM_BATTLE_COMMANDS; i++) {
+        if (D_80069508[i].id == (commandId & 0xFF)) {
+            return i;
+        }
+    }
+    D_80069508[(*(u8*)&D_80062E64)++].id = commandId;
+    return *(u8*)&D_80062E64 - 1;
+}
+
+void SysRemoveStealIfMug(void) {
+    s32 i;
+    s32 hasMug;
+
+    hasMug = 0;
+    for (i = 0; i < 16; i++) {
+        if (D_80069508[i].id == 0x11) {
+            hasMug = 1;
+            break;
+        }
+    }
+    for (i = 0; i < 16; i++) {
+        if (hasMug == 1 && D_80069508[i].id == 5) {
+            D_80069508[i].id = 0xFF;
+        }
+    }
+}
 
 void SysCopyAndSortCommand(void) {
     s32 i;
@@ -768,9 +1781,68 @@ void SysCopyAndSortCommand(void) {
     D_80062E60->unk21 = (D_80062E7C - 1) / 4 + 1;
 }
 
-INCLUDE_ASM("asm/us/main/nonmatchings/17238", SysGetCommandOrder);
+s32 SysGetCommandOrder(s32 commandId) {
+    s32 i;
 
-INCLUDE_ASM("asm/us/main/nonmatchings/17238", SysCopyCommandToUnitStructure);
+    // five separate tests: one `||` chain compiles to range checks
+    if (commandId == 24) {
+        return 0;
+    }
+    if (commandId == 25) {
+        return 0;
+    }
+    if (commandId == 26) {
+        return 0;
+    }
+    if (commandId == 27) {
+        return 0;
+    }
+    if (commandId == 1) {
+        return 0;
+    }
+    if (commandId == 4 || commandId == 23) {
+        return 3;
+    }
+    if (commandId == 2 || commandId == 21) {
+        return 1;
+    }
+    if (commandId == 3 || commandId == 22) {
+        return 2;
+    }
+    if (*(u8*)&D_80062E8C == 0) {
+        *(u8*)&D_80062E8C = 1;
+        return 1;
+    }
+    if (*(u8*)&D_80062E90 == 0) {
+        *(u8*)&D_80062E90 = 1;
+        return 2;
+    }
+    for (i = 4; i < NUM_BATTLE_COMMANDS; i++) {
+        if (D_80062E60->commandMenu[i].id == 0xFF) {
+            return i;
+        }
+    }
+#ifdef PLATFORM_PSYZ
+    // the PS1 code has no return here; v0 holds 0 from the last loop test
+    return 0;
+#endif
+}
+
+void SysCopyCommandToUnitStructure(u8 commandId, u8 order) {
+    s32 i;
+
+    D_80062E60->commandMenu[order].id = commandId;
+    D_80062E60->commandMenu[order].unk4 = 0;
+    D_80062E60->commandMenu[order].initialCursorAction = D_800707C4[commandId].initialCursorAction;
+    D_80062E60->commandMenu[order].targetFlags = D_800707C4[commandId].targetFlags;
+    for (i = 0; i < NUM_BATTLE_COMMANDS; i++) {
+        if (commandId == D_80069508[i].id) {
+            D_80062E60->commandMenu[order].allCount = D_80069508[i].allCount;
+            D_80062E60->commandMenu[order].materiaEffectFlags = D_80069508[i].materiaEffectFlags;
+            break;
+        }
+    }
+}
 
 void SysCopyTempMagicToUnitStructure(void) {
     s32 i;
@@ -784,9 +1856,22 @@ void SysCopyTempMagicToUnitStructure(void) {
     }
 }
 
-INCLUDE_ASM("asm/us/main/nonmatchings/17238", SysAddMagicToTemp);
+void SysAddMagicToTemp(u8 magicId) {
+    s32 i;
 
-INCLUDE_ASM("asm/us/main/nonmatchings/17238", SysAddMagicSummonSkillToUnitStructure);
+    for (i = 0; i < NUM_MAGICS; i++) {
+        if (D_80069554[i].id == magicId) {
+            return;
+        }
+    }
+    D_80069554[(*(u8*)&D_80062E68)++].id = magicId;
+}
+
+void SysAddMagicSummonSkillToUnitStructure(u8 id, u8 slot, u8 attackId) {
+    D_80062E60->enabledMagic[slot].id = id;
+    D_80062E60->enabledMagic[slot].mpCost = D_800708C4[attackId].mpCost;
+    D_80062E60->enabledMagic[slot].targetFlags = D_800708C4[attackId].targetFlags;
+}
 
 void SysInitPlayerTempStat(u8 partyId, ActiveCharacterData* chr) {
     s32 i;

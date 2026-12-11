@@ -1,0 +1,44 @@
+// Native build only: the data of the formmenu overlay (FORMMENU.MNU, loaded at
+// 0x801D0000). In the 32-bit build each name is bound to its PS1 address, so
+// after the main menu loads the file the C reads the tables from it; a type
+// that is larger natively gets a plain object. The 64-bit build is a link
+// check only: plain definitions, zero for every value. Written by a
+// generator script when the overlay joined the native build.
+#include <game.h>
+
+#if __SIZEOF_POINTER__ == 4
+#define AT_PS1(decl, name, addr) __asm__(".globl " #name "\n.set " #name ", " #addr)
+#else
+#define AT_PS1(decl, name, addr) decl
+#endif
+
+AT_PS1(s32 D_801D1CF8, D_801D1CF8, 0x801D1CF8);
+AT_PS1(u8 D_801D1CFC[0x100][38], D_801D1CFC, 0x801D1CFC);
+AT_PS1(u8 D_801D1FDA[0x100][22], D_801D1FDA, 0x801D1FDA);
+AT_PS1(s32 D_801D2034, D_801D2034, 0x801D2034);
+AT_PS1(s32 D_801D2038, D_801D2038, 0x801D2038);
+AT_PS1(MenuRect D_801D2074, D_801D2074, 0x801D2074);
+AT_PS1(MenuRect D_801D2084[0x100], D_801D2084, 0x801D2084);
+AT_PS1(s32 D_801D20FC, D_801D20FC, 0x801D20FC);
+AT_PS1(OT_TYPE* D_801D2100, D_801D2100, 0x801D2100);
+OT_TYPE D_801D2104[0x100];
+AT_PS1(MenuTable D_801D210C[0x100], D_801D210C, 0x801D210C);
+DRAWENV D_801D2144[0x100];
+AT_PS1(DISPENV D_801D21FC[0x100], D_801D21FC, 0x801D21FC);
+AT_PS1(u8 D_801D3424[0x100], D_801D3424, 0x801D3424);
+AT_PS1(s32 D_801D3430, D_801D3430, 0x801D3430);
+AT_PS1(s32 D_801D3434, D_801D3434, 0x801D3434);
+AT_PS1(s32 D_801D3438, D_801D3438, 0x801D3438);
+AT_PS1(s32 D_801D343C, D_801D343C, 0x801D343C);
+AT_PS1(u8 D_801D3440, D_801D3440, 0x801D3440);
+AT_PS1(u8* D_801D3444, D_801D3444, 0x801D3444);
+AT_PS1(u8 D_801D3448, D_801D3448, 0x801D3448);
+AT_PS1(u8* D_801D344C, D_801D344C, 0x801D344C);
+AT_PS1(u_long D_801D3460[0x100], D_801D3460, 0x801D3460);
+AT_PS1(u_long D_801D8460[0x100], D_801D8460, 0x801D8460);
+AT_PS1(u_long D_801DDE60[0x100], D_801DDE60, 0x801DDE60);
+AT_PS1(s32 D_801DEA60, D_801DEA60, 0x801DEA60);
+AT_PS1(s32 D_801DEA64, D_801DEA64, 0x801DEA64);
+AT_PS1(s32 D_801DEA68, D_801DEA68, 0x801DEA68);
+AT_PS1(s32 D_801DEA6C, D_801DEA6C, 0x801DEA6C);
+AT_PS1(s32 D_801DEA70, D_801DEA70, 0x801DEA70);

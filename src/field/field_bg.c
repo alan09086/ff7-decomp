@@ -52,7 +52,16 @@ extern s16 g_FieldBgSpriteToDrawModeOffset;
 extern s16 g_FieldBg16SpriteCount;
 extern s16 g_FieldBgAnimatedDrawModeCount;
 
+#ifdef PLATFORM_PSYZ
+// The definition returns s16 (field_entity.c). The PS1 code matches only with
+// the s32 declaration: cc1 trusts the callee's sign extension. Natively the
+// upper half of the return register is not extended, so FieldCalcEaseInOut
+// read every negative table value 65536 too high and the smooth camera
+// scroll of field 125 jumped 1400 pixels.
+s16 FieldEntityGetDirVectorY(u8 angle);
+#else
 s32 FieldEntityGetDirVectorY(u8 angle);
+#endif
 
 void FieldBackgroundInitPackets(SPRT_16* sprite16, SPRT* sprite, FieldBgAnimEntry* anim, DR_MODE* mode) {
     s16* record;
@@ -332,6 +341,15 @@ void AddBackgroundToRender(FieldRenderData* renderData) {
 s32 FieldCalcLinearStep(s32 start, s32 target, s32 duration, s32 step) {
     s32 delta = target - start;
 
+#ifdef PLATFORM_PSYZ
+    // A move of zero steps divides by zero: in the field sweep, map 154 sends
+    // a model up a ladder to the point it stands on. The PS1 code runs break 7
+    // there, and what the PS1 does after it is not known (no emulator here).
+    // Natively the move is complete at once.
+    if (duration == 0) {
+        return target;
+    }
+#endif
     if (delta > -524288 && delta < 524288) {
         start += (delta * step) / duration;
     } else {
@@ -344,6 +362,12 @@ s32 FieldCalcEaseInOut(s32 start, s32 target, s32 duration, s32 step) {
     u8 angle;
     s32 delta;
 
+#ifdef PLATFORM_PSYZ
+    // As in FieldCalcLinearStep: zero steps divide by zero.
+    if (duration == 0) {
+        return target;
+    }
+#endif
     angle = (step << 12) / duration / 32 + 128;
     delta = target - start;
     start += (FieldEntityGetDirVectorY(angle) + 4096) * delta / 8192;

@@ -1,4 +1,4 @@
-//! PSYQ=4.0 CC1=2.7.2 UNROLL=true
+//! PSYQ=4.0 CC1=2.7.2
 #include <game.h>
 #include <libgte.h>
 #include <psxsdk/inline_c.h>
@@ -29,10 +29,10 @@ void ChocoboRaceInit(void) {
     u32 pad;
 
     track = (ChocoboTrack*)0x80110000;
-    D_800F5078.track = track;
+    D_800F5084 = track;
     D_800B7514 = 0xFF;
-    *(u32*)&D_800F5040.fadeSpeed = -0x10;
-    D_800B759C = -1;
+    D_800F5070 = -0x10;
+    D_800B759C.unk0 = -1;
     D_800B74FC = track->count;
     D_800B7478 = 0;
     D_800B7500 = track->segments;
@@ -50,27 +50,27 @@ void ChocoboRaceInit(void) {
     if (Savemap.memory_bank_3[8]) {
         Savemap.memory_bank_3[9] = 0xFF;
     }
-    D_800B7530.unk8 = 0;
+    D_800B7538 = 0;
     D_800B74F8 = 0;
-    D_800B7530.unkC = 0;
-    D_800F5040.unkC = -1;
-    D_800F5078.unk14 = -1;
-    D_800F5040.unk10 = (D_800F5078.unk20 + 3) * 2;
-    D_800F5078.unk20 = Savemap.memory_bank_3[23];
+    D_800B753C = 0;
+    D_800F504C = -1;
+    D_800F508C = -1;
+    D_800F5050 = (D_800F5098 + 3) * 2;
+    D_800F5098 = Savemap.memory_bank_3[23];
     if (Savemap.memory_bank_3[9]) {
-        D_800B7A48.unk0 = -1;
+        D_800B7A48 = -1;
     } else {
-        D_800B7A48.unk0 = 0;
+        D_800B7A48 = 0;
     }
     D_800F5124 = 1;
-    D_800F5078.unk10 = -1;
+    D_800F5088 = -1;
     D_800B7594 = -1;
-    D_800F5040.unk0 = 0;
-    D_800F5040.unk8 = 0;
-    D_800B7A48.unk1C = 0;
-    D_800F5040.unk4 = 0;
+    D_800F5040 = 0;
+    D_800F5048 = 0;
+    D_800B7A64 = 0;
+    D_800F5044 = 0;
     D_800B75CC[0].unk94 = 30;
-    D_800B7530.unkC = 0;
+    D_800B753C = 0;
 }
 
 void ChocoboInitMusic(void) {
@@ -103,7 +103,7 @@ void func_800A18BC(void) {
     s32 i;
 
     rect = D_800A0018;
-    ptr = (s32*)&D_800B7530;
+    ptr = &D_800B7530;
     for (;;) {
         if (ptr == &D_800F5030) {
             break;
@@ -137,11 +137,11 @@ void func_800A18BC(void) {
     D_800F503C = 0;
     ChocoboLoadTextures();
     ChocoboLoadTrackData(Savemap.memory_bank_3[7], Savemap.memory_bank_3[0x17]);
-    D_800F5040.event = *D_800F5078.track->events;
-    if (D_800B7A48.unk0) {
-        D_800F5040.event.type = -1;
+    D_800F5054 = *D_800F5084->events;
+    if (D_800B7A48) {
+        D_800F5054.type = -1;
     }
-    D_800F5040.event.type = -1;
+    D_800F5054.type = -1;
     p0 = D_800B7A68[0].unk1C6B0;
     p1 = D_800B7A68[1].unk1C6B0;
     for (i = 0; i < NUM_CHOCOBO; i++) {
@@ -184,7 +184,142 @@ void func_800A18BC(void) {
     func_800A9828();
 }
 
-INCLUDE_ASM("asm/us/mini/chocobo/nonmatchings/ch_init", func_800A1F40);
+// A rotation of a model part in signed bytes, as the start tables hold it.
+typedef struct {
+    s8 x;
+    s8 y;
+    s8 z;
+    u8 pad;
+} ChocoboPartRot;
+
+extern u8* D_800B1250; // the rotation that ChocoboModelApplyPartRotation reads, in the scratchpad
+extern ChocoboPartRot D_800B1258[NUM_CHOCOBO];
+extern ChocoboPartRot D_800B1270[2][5];
+extern ChocoboPartRot D_800B7518[NUM_CHOCOBO];
+extern u8* D_800F5120; // next free byte of the model primitive buffer
+
+void func_800A1F40(ChocoboModels* models, s32 arg1) {
+    ChocoboModel* model;
+    u32 i;
+    s32 n;
+    s32 sel;
+    u8 rotLo; // the second racer's start rotation, -100 on each axis, as two bytes
+    u8 rotHi;
+
+    if (arg1) {
+        D_800F5120 = (u8*)0x801AE000;
+    } else {
+        D_800F5120 = (u8*)0x801AE800;
+    }
+    rotLo = -100;
+    rotHi = -100 >> 8;
+    *(s32*)getScratchAddr(0) = 3;
+    *(s32*)getScratchAddr(0x80) = 1;
+    for (i = 0; i < NUM_CHOCOBO; i++) {
+        D_800B75CC[i].unk92 = i;
+        model = &models->models[i];
+        model->unk16 = 0x280;
+        D_800F5120 = ChocoboModelSetupParts(model, D_800F5120, i);
+        if (Savemap.memory_bank_3[22] && i == 1) {
+            D_800B1250[0] = rotLo;
+            D_800B1250[1] = rotHi;
+            D_800B1250[2] = rotLo;
+            D_800B1250[3] = rotHi;
+            D_800B1250[4] = rotLo;
+            D_800B1250[5] = rotHi;
+            D_800B1250[6] = 1;
+            D_800B66CC.index = 0;
+            ChocoboModelApplyPartRotation(model, D_800B1250);
+            D_800B66CC.index = 1;
+            ChocoboModelApplyPartRotation(model, D_800B1250);
+            D_800B7518[1].x = D_800B7518[1].y = D_800B7518[1].z = 0x40;
+        } else if (D_800B7A48 && i == 0) {
+            sel = Savemap.memory_bank_3[17];
+            D_800B7518[0] = D_800B1270[0][sel];
+            D_800B1250[0] = D_800B1270[0][sel].x;
+            D_800B1250[1] = D_800B1270[0][sel].x >> 8;
+            D_800B1250[2] = D_800B1270[0][sel].y;
+            D_800B1250[3] = D_800B1270[0][sel].y >> 8;
+            D_800B1250[4] = D_800B1270[0][sel].z;
+            D_800B1250[5] = D_800B1270[0][sel].z >> 8;
+            D_800B1250[6] = 1;
+            D_800B66CC.index = 0;
+            ChocoboModelApplyPartRotation(model, D_800B1250);
+            D_800B1250[0] = D_800B1270[1][sel].x;
+            D_800B1250[1] = D_800B1270[1][sel].x >> 8;
+            D_800B1250[2] = D_800B1270[1][sel].y;
+            D_800B1250[3] = D_800B1270[1][sel].y >> 8;
+            D_800B1250[4] = D_800B1270[1][sel].z;
+            D_800B1250[5] = D_800B1270[1][sel].z >> 8;
+            D_800B1250[6] = 1;
+            D_800B66CC.index = 1;
+            ChocoboModelApplyPartRotation(model, D_800B1250);
+        } else {
+            D_800B7518[i] = D_800B1258[i];
+            D_800B1250[0] = D_800B1258[i].x;
+            D_800B1250[1] = D_800B1258[i].x >> 8;
+            D_800B1250[2] = D_800B1258[i].y;
+            D_800B1250[3] = D_800B1258[i].y >> 8;
+            D_800B1250[4] = D_800B1258[i].z;
+            D_800B1250[5] = D_800B1258[i].z >> 8;
+            D_800B1250[6] = 1;
+            D_800B66CC.index = 0;
+            ChocoboModelApplyPartRotation(model, D_800B1250);
+            D_800B1250[0] = D_800B1258[i].x;
+            D_800B1250[1] = D_800B1258[i].x >> 8;
+            D_800B1250[2] = D_800B1258[i].y;
+            D_800B1250[3] = D_800B1258[i].y >> 8;
+            D_800B1250[4] = D_800B1258[i].z;
+            D_800B1250[5] = D_800B1258[i].z >> 8;
+            D_800B1250[6] = 1;
+            D_800B66CC.index = 1;
+            ChocoboModelApplyPartRotation(model, D_800B1250);
+        }
+    }
+    n = 6;
+    if (D_800B7A48) {
+        D_800B75CC[0].unk90 = Savemap.memory_bank_3[6] + 6;
+        model = &models->models[Savemap.memory_bank_3[6] + 6];
+    } else {
+        D_800B75CC[0].unk90 = 10;
+        model = &models->models[10];
+    }
+    model->unk16 = 0x280;
+    D_800F5120 = ChocoboModelSetupParts(model, D_800F5120, n++);
+    if (Savemap.memory_bank_3[22]) {
+        D_800B75CC[1].unk90 = 9;
+        model = &models->models[9];
+    } else {
+        D_800B75CC[1].unk90 = 11;
+        model = &models->models[11];
+    }
+    model->unk16 = 0x280;
+    D_800F5120 = ChocoboModelSetupParts(model, D_800F5120, n++);
+    for (i = 12; i < 16; i++) {
+        D_800B75CC[i - 10].unk90 = i;
+        model = &models->models[i];
+        model->unk16 = 0x280;
+        D_800F5120 = ChocoboModelSetupParts(model, D_800F5120, n++);
+    }
+    for (i = 16; i < models->count; i++) {
+        model = &models->models[i];
+        model->unk16 = 0x280;
+        D_800F5120 = ChocoboModelSetupParts(model, D_800F5120, n++);
+    }
+    for (i = 0; i < models->count; i++) {
+        model = &models->models[i];
+        model->r = 0xC0;
+        model->y = 0;
+        model->b = 0x80;
+    }
+    for (i = 0; i < D_800F5084->nNodes; i++) {
+        if (D_800F5084->nodes[i].flags & 1) {
+            model = &models->models[D_800F5084->nodes[i].model];
+            *(u8*)getScratchAddr(0x80) = 0xFF;
+            func_800B0E7C(model, (u8*)getScratchAddr(0x80));
+        }
+    }
+}
 
 static void ChocoboLoadTrackData(s32 arg0, s32 arg1) {
     RECT sp10;

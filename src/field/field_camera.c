@@ -16,6 +16,10 @@ extern FieldRenderData* D_800DF118;
 extern u8 D_801144D8;
 
 void FieldModelPrepareRender(FieldModelEntry* model);
+#ifdef PLATFORM_PSYZ
+u8* NativeFieldModelArea(u8* ps1Start); // src/pc/stubs_field.c
+void NativeFieldModelAreaCheck(u8* end);
+#endif
 s32 KawaiExecute(FieldModelEntry* model, u8* params, s32 modelId, MATRIX* matrix);
 
 void FieldModelLoadAndInit(void) {
@@ -23,6 +27,14 @@ void FieldModelLoadAndInit(void) {
 
     g_FieldFaceTextureData = FIELD_TEXTURE_BUFFER;
     D_80075E10 = FieldModelStructInit(D_8007E770, g_FieldModelData);
+#ifdef PLATFORM_PSYZ
+    // The models go after their structures, and on the PS1 they end below
+    // FIELD_LOAD_BUFFER. A native primitive is larger, so the models of a full
+    // field end past it, where the next map's preload and a memory movie load
+    // (field 355 in the field sweep, 2026-10-29). Natively they go in an area
+    // of their own.
+    D_80075E10 = NativeFieldModelArea(D_80075E10);
+#endif
     D_800E0204 = D_80075E10;
     SysCdromStartLoadLzs(g_FieldFileInfo[g_FieldCurrentMap * 6 + 4], g_FieldFileInfo[g_FieldCurrentMap * 6 + 5],
                          FIELD_LOAD_BUFFER, NULL);
@@ -33,6 +45,9 @@ void FieldModelLoadAndInit(void) {
     *(Yamada**)getScratchAddr(1) = &face_texture_file;
     D_80075E10 = FieldModelLoadGlobalModels(D_8007E770, g_FieldModelData, D_80075E10, 1);
     D_80075E10 = LoadLocalFieldModelAndInitAll(D_8007E770, g_FieldModelData, &D_800A00DC, FIELD_LOAD_BUFFER);
+#ifdef PLATFORM_PSYZ
+    NativeFieldModelAreaCheck(D_80075E10);
+#endif
 
     for (i = 1; i < g_FieldModelData->modelCount; i++) {
         g_FieldModelData->modelEntries[i].flags = 0;
@@ -49,6 +64,9 @@ void FieldModelLoadAndInit(void) {
     KawaiClearData();
 }
 
+#ifdef PLATFORM_PSYZ
+void NativeTraceFieldAnim(s32 entity, s32 animId, s32 count); // src/pc/main.c
+#endif
 void HandleKawaiDataInModel(FieldRenderData* buf) {
     SVECTOR pos;
     SVECTOR screenPos;
@@ -81,6 +99,10 @@ void HandleKawaiDataInModel(FieldRenderData* buf) {
             continue;
         }
         g_FieldModelData->modelEntries[models[i].modelEntryIndex].rotationZ = g_FieldEntity[i].Dir;
+#ifdef PLATFORM_PSYZ
+        NativeTraceFieldAnim(
+            i, g_FieldEntity[i].activeAnimId, g_FieldModelData->modelEntries[models[i].modelEntryIndex].animationCount);
+#endif
         matrixKawaiType = g_FieldModelData->modelEntries[models[i].modelEntryIndex].kawaiType;
         if (matrixKawaiType == 4 || matrixKawaiType == 8 || matrixKawaiType == 9 || matrixKawaiType == 11 ||
             matrixKawaiType == 12) {

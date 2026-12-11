@@ -79,7 +79,11 @@ void SysSavemapReset(void) {
 
     Savemap.phs_visibility_mask = 1; // Only Cloud is visible.
     g_FieldMusicLock = 0;
+#ifdef PLATFORM_PSYZ
+    g_MovieLock = NativeMovieSkip(); // FF7_MOVIE_SKIP: see src/pc/movie_native.c
+#else
     g_MovieLock = 0;
+#endif
     g_BattleLock = 0;
     Savemap.partyID[0] = 0;
     Savemap.memory_bank_2[9] = 0;

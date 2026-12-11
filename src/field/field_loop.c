@@ -97,7 +97,15 @@ s32 FieldMainLoop(void) {
         FieldCameraAssign();
         g_FieldKeyState = FieldButtonsUpdate(&g_CameraScrollX, &g_CameraScrollY);
         g_FieldState.currentMovieFrame = D_80075D00->unk8;
-        FieldEventUpdate(&renderData->otUi);
+#ifdef PLATFORM_PSYZ
+        // FF7_TRACE=2: the tick and the keys FieldButtonsUpdate read (src/pc/main.c)
+        extern void NativeTraceFieldTick(void);
+        NativeTraceFieldTick();
+        // The native movie drive owns the event command until its movie ends.
+        extern s32 NativeDriveMovie(void);
+        if (!NativeDriveMovie())
+#endif
+            FieldEventUpdate(&renderData->otUi);
         g_PlayerModelId = g_FieldState.pcModelId;
         FieldBGScrollInit();
         FieldBGScrollUpdate();
@@ -173,6 +181,11 @@ s32 FieldMainLoop(void) {
         if (!g_FieldMovieJustStarted || D_8009A060 == 1) {
             AddBackgroundToRender(renderData);
         }
+#ifdef PLATFORM_PSYZ
+        // FF7_BG_SHOT (src/pc/bgshot.c): the background alone, before the models.
+        extern void NativeBgShot(FieldRenderData * renderData, s32 drawn);
+        NativeBgShot(renderData, !g_FieldMovieJustStarted || D_8009A060 == 1);
+#endif
         HandleKawaiDataInModel(renderData);
         FieldRainUpdate();
         FieldRainAddToRender(renderData->ot, renderData->rain, &g_FieldCamera->lookAt, &renderData->rainDm);

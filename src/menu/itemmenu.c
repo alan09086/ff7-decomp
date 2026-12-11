@@ -1,5 +1,10 @@
 //! PSYQ=3.3 CC1=2.7.2
 #include <game.h>
+#ifdef PLATFORM_PSYZ
+// Functions called by address on the PS1 (config/sym_export.us.txt, the
+// overlay's linker script); natively only their C names exist.
+#define func_801D0DCC GetItemUseFlagsContext
+#endif
 
 // Item-menu screen/sub-state selector.
 typedef enum {
@@ -104,12 +109,20 @@ extern u8 g_ItemMenuNotificationText[];
 extern u8 g_KeyItemList[]; // Key Items menu list: obtained key-item IDs in
                            // ascending order, 0xFF-padded to 64 entries.
 
+// The definition returns u16 (1F6B4.c). The PS1 code matches with this s32
+// declaration; natively the upper half of the return register is not
+// extended (see FieldEntityGetDirVectorY in field_bg.c).
+#ifdef PLATFORM_PSYZ
+u16 SysMenuGetInventoryRestrictionMask(s32); // returns an item's usage flags (0x2 battle, 0x4 field, 0x8 throw)
+#else
 s32 SysMenuGetInventoryRestrictionMask(s32); // returns an item's usage flags (0x2 battle, 0x4 field, 0x8 throw)
+#endif
 typedef s32 (*SortCmp)(s32, s32, s32*);
 typedef void (*SortSwap)(s32, s32, s32*);
 static s32 Quicksort(s32 base, s32 count, SortCmp cmp, SortSwap swap);
 s32 SysGetLimitCmdId(s32, s32);
 void SysMenuDrawTexturedRect(s16, s16, s32, s32, s32, s32, s32, s32);
+void SysMenuDrawDigitsWithoutLeadingZeroes(s32 x, s32 y, s32 value, s32 digits, s32 color);
 
 // Plays a menu sound effect: uses AKAO_PLAY_MENU_SOUND to play the sound
 // id (soundEffectId) into the sound-request globals, then dispatches via
@@ -585,7 +598,14 @@ s32 SysMenuGetMenuListState();
 void SysMenuDrawMenuList(s32);
 void SysMenuClose();
 void SysMenuRemoveItem(s32);
+// The definition returns u16 (1F6B4.c). The PS1 code matches with this s32
+// declaration; natively the upper half of the return register is not
+// extended (see FieldEntityGetDirVectorY in field_bg.c).
+#ifdef PLATFORM_PSYZ
+u16 SysMenuSearchItem(u32);
+#else
 s32 SysMenuSearchItem(u32);
+#endif
 void SystemMenuAddHpByPartyId(s32, s32);
 void SystemMenuAddMpByPartyId(s32, s32);
 void SysMenuSetDrawenv(void*, s16*);
@@ -689,6 +709,13 @@ char ITEMMENU_Main(s32 frameCount) {
     u8 magicBonus;
     u16* swapItemPtr;
     u16 rawItemData;
+
+#ifdef PLATFORM_PSYZ
+    // The Elixir case reads Savemap at charStructOffset, which only the
+    // Tranquilizer case sets. The PS1 read is harmless; natively an unset
+    // offset can point outside mapped memory.
+    charStructOffset = 0;
+#endif
     SysMenuDrawMenuList(g_MenuRenderBufferIndex);
     if (g_ItemMenuCurrentScreen == ITEMMENU_SCREEN_ITEM_SELECTED) {
         if (g_ItemMenuTargetSelectDelay == 0) {
@@ -835,7 +862,7 @@ char ITEMMENU_Main(s32 frameCount) {
     drawRect[3] = 0xE0;
     drawRect[0] = 0;
     drawRect[1] = 0;
-    SysMenuSetDrawenv((void*)(((u8*)D_800706A4) + (g_MenuRenderBufferIndex * 0x5C)), drawRect);
+    SysMenuSetDrawenv(&D_800706A4[g_MenuRenderBufferIndex], drawRect);
     if (g_ItemMenuWidgets[0].column != 2) {
         if (g_ItemMenuCurrentScreen == 5) {
             if ((g_ItemSwapState != 0) && (frameCount & 2)) {
@@ -958,7 +985,7 @@ char ITEMMENU_Main(s32 frameCount) {
     drawRect[2] = 0x16C;
     drawRect[3] = 0xA5;
     drawRect[0] = 0;
-    SysMenuSetDrawenv((void*)(((u8*)D_800706A4) + (g_MenuRenderBufferIndex * 0x5C)), drawRect);
+    SysMenuSetDrawenv(&D_800706A4[g_MenuRenderBufferIndex], drawRect);
     slotIdx = 0;
     windowDefPtr = (s8*)(&g_ItemMenuWindows);
     do {

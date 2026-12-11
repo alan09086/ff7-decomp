@@ -31,6 +31,16 @@ __asm__(".include \"macro.inc\"\n");
 #define INCLUDE_DATA(PATH)
 #endif
 
+// Read-only data that no single function owns. splat looks for this macro by
+// name: it writes FOLDER/NAME.s only while a C file holds this line. The line
+// can sit anywhere in the file: the section is put back after the data, so a C
+// function that follows stays in .text.
+#ifdef USE_INCLUDE_ASM
+#define INCLUDE_RODATA(FOLDER, NAME) __asm__(".pushsection .rodata\n.include \"" FOLDER "/" #NAME ".s\"\n.popsection\n")
+#else
+#define INCLUDE_RODATA(FOLDER, NAME)
+#endif
+
 typedef signed char s8;
 typedef unsigned char u8;
 typedef signed short s16;

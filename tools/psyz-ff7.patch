@@ -1,0 +1,153 @@
+Four changes to PSY-Z (https://github.com/Xeeynamo/psyz) that the native
+build of this game needs. They apply to the PSY-Z commit that the
+tools/psyz submodule points at (6d01339):
+
+    git -C tools/psyz apply ../psyz-ff7.patch
+
+1. gpu, gl: read the drawing offset as signed 11-bit.
+2. libapi: VSync(n) waits n vertical blanks.
+3. libgte: DpqColor runs dpcs with sf=1 and lm=0.
+4. gpu, gl, software: a textured polygon sets the current texpage.
+
+diff --git a/psyz/src/platform/sdl3_gl.c b/psyz/src/platform/sdl3_gl.c
+index 7698bc7..d464af2 100644
+--- a/psyz/src/platform/sdl3_gl.c
++++ b/psyz/src/platform/sdl3_gl.c
+@@ -1039,6 +1039,10 @@ int Draw_PushPrim(u_long* packets, int max_len) {
+ 
+             if (isTextured) {
+                 FixupFlipUV(vertex_cur, code & EXTRA_VERTEX);
++                // the texpage of a textured polygon also becomes the current
++                // texpage, as GP0(E1h) bits 0-8 do on the PS1: a sprite or a
++                // later untextured primitive drawn after it uses that page
++                cur_tpage = tpage & 0x1FF;
+             } else {
+                 clut = -1;
+                 tpage = cur_tpage | TPAGE_NOTEXTURE;
+@@ -1256,14 +1260,12 @@ void Draw_SetAreaEnd(int x, int y) {
+ void Draw_SetOffset(int x, int y) {
+     Draw_FlushBuffer();
+ 
+-    x = x % VRAM_W;
+-    y = y % VRAM_H;
+-    if (x < 0) {
+-        x += VRAM_W;
+-    }
+-    if (y < 0) {
+-        y += VRAM_H;
+-    }
++    // GP0(E5h) holds signed 11-bit offsets, -1024 to 1023, as the software
++    // backend reads them. A negative offset is normal: Final Fantasy VII
++    // scrolls a field past its top edge, and wrapping -16 to 496 drew the
++    // whole frame outside the drawing area.
++    x = ((x & 0x7FF) ^ 0x400) - 0x400;
++    y = ((y & 0x7FF) ^ 0x400) - 0x400;
+     draw_offset.x = x;
+     draw_offset.y = y;
+     if (!sdl3_window && !InitPlatform()) {
+diff --git a/psyz/src/platform/sdl3_gpu.c b/psyz/src/platform/sdl3_gpu.c
+index f0c70bc..d72e66c 100644
+--- a/psyz/src/platform/sdl3_gpu.c
++++ b/psyz/src/platform/sdl3_gpu.c
+@@ -1214,6 +1214,10 @@ int Draw_PushPrim(u_long* packets, int max_len) {
+ 
+             if (isTextured) {
+                 FixupFlipUV(vertex_cur, code & EXTRA_VERTEX);
++                // the texpage of a textured polygon also becomes the current
++                // texpage, as GP0(E1h) bits 0-8 do on the PS1: a sprite or a
++                // later untextured primitive drawn after it uses that page
++                cur_tpage = tpage & 0x1FF;
+             } else {
+                 clut = -1;
+                 tpage = cur_tpage | TPAGE_NOTEXTURE;
+@@ -1432,14 +1436,12 @@ void Draw_SetAreaEnd(int x, int y) {
+ void Draw_SetOffset(int x, int y) {
+     Draw_FlushBuffer();
+ 
+-    x = x % VRAM_W;
+-    y = y % VRAM_H;
+-    if (x < 0) {
+-        x += VRAM_W;
+-    }
+-    if (y < 0) {
+-        y += VRAM_H;
+-    }
++    // GP0(E5h) holds signed 11-bit offsets, -1024 to 1023, as the software
++    // backend reads them. A negative offset is normal: Final Fantasy VII
++    // scrolls a field past its top edge, and wrapping -16 to 496 drew the
++    // whole frame outside the drawing area.
++    x = ((x & 0x7FF) ^ 0x400) - 0x400;
++    y = ((y & 0x7FF) ^ 0x400) - 0x400;
+     draw_offset.x = x;
+     draw_offset.y = y;
+ }
+diff --git a/psyz/src/platform/sdl3_software.c b/psyz/src/platform/sdl3_software.c
+index 2df2bff..e1c44cb 100644
+--- a/psyz/src/platform/sdl3_software.c
++++ b/psyz/src/platform/sdl3_software.c
+@@ -490,6 +490,11 @@ static int Software_PushPrim(u_long* words, int max_len) {
+                 color = words[at++];
+             }
+         }
++        if (textured) {
++            // the texpage of a textured polygon also becomes the current
++            // texpage, as GP0(E1h) bits 0-8 do on the PS1
++            cur_tpage = tpage & 0x1ff;
++        }
+         RasterTriangle(v[0], v[1], v[2], textured, raw_texture, semi, gouraud,
+                        tpage, clut, false);
+         if (count == 4) {
+diff --git a/psyz/src/psyz/libapi.c b/psyz/src/psyz/libapi.c
+index bf4d015..ef3fd32 100644
+--- a/psyz/src/psyz/libapi.c
++++ b/psyz/src/psyz/libapi.c
+@@ -58,21 +58,23 @@ int VSync(int mode) {
+         return Psyz_VideoVSync(-1);
+     } else if (mode == 1) {
+         return Psyz_VideoVSync(1);
+-    } else if (mode > 1) {
+-        static int logged_once = 0;
+-        if (!logged_once) {
+-            logged_once = 1;
+-            WARNF("VSync(n>1) is not fully implemented.");
+-        }
+     }
++    // VSync(n) waits n vertical blanks, and the VSync callback runs at each
++    // of them. Final Fantasy VII ends each field frame with VSync(2): with
++    // one wait the field ran at 60 frames a second instead of 30, and its
++    // countdowns ran out in half the time.
+     n = mode > 0 ? mode : 1;
+     elapsed = Psyz_VideoVSync(0);
+-    ReadPadsOnVsync(); // this is done on vsync by the BIOS
+-    if (g_PsyzVsyncCb) {
+-        g_PsyzVsyncCb();
+-    }
+-    for (; n > 0; n--) {
++    for (;;) {
++        ReadPadsOnVsync(); // this is done on vsync by the BIOS
++        if (g_PsyzVsyncCb) {
++            g_PsyzVsyncCb();
++        }
+         Psyz_KernelVBlank();
++        if (--n <= 0) {
++            break;
++        }
++        Psyz_VideoVSync(0);
+     }
+     return elapsed;
+ }
+diff --git a/psyz/src/psyz/libgte.c b/psyz/src/psyz/libgte.c
+index da4e4d8..ec884ef 100644
+--- a/psyz/src/psyz/libgte.c
++++ b/psyz/src/psyz/libgte.c
+@@ -2609,7 +2609,9 @@ void NormalColorDpq(SVECTOR* v0, CVECTOR* v1, long p, CVECTOR* v2) {
+ void DpqColor(CVECTOR* v0, long p, CVECTOR* v1) {
+     Psyz_GteLdRgb(v0);
+     IR0 = (short)p;
+-    DPCS(0x1000784A);
++    // the dpcs instruction word, 0x4A780010 (sf=1, lm=0), as Psyz_GteDpcs
++    // passes it; 0x1000784A is its bytes in memory order, with sf=0, lm=1
++    DPCS(0x0780010);
+     Psyz_GteStRgb(v1);
+ }
+ 

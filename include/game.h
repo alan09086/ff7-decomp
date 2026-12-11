@@ -14,6 +14,27 @@
 #include <psyz/log.h>
 // psyz's libetc.h has no getScratchAddr yet
 #define getScratchAddr(offset) ((u_long*)(0x1F800000 + (offset) * 4))
+// psyz's libgpu.h has no TMD_PRIM, and its ReadTMD is still assembly (a stub
+// in src/pc/stubs.c). eqipmenu.c func_801D8070 reads a TMD with them; no C
+// calls that function. The layout of the PS1 header.
+typedef struct {
+    u_long id;
+    u_char r0, g0, b0, p0;
+    u_char r1, g1, b1, p1;
+    u_char r2, g2, b2, p2;
+    u_char r3, g3, b3, p3;
+    u_short tpage, clut;
+    u_char u0, v0, u1, v1;
+    u_char u2, v2, u3, v3;
+    SVECTOR x0, x1, x2, x3;
+    SVECTOR n0, n1, n2, n3;
+    SVECTOR* v_ofs;
+    SVECTOR* n_ofs;
+    u_short vert0, vert1;
+    u_short vert2, vert3;
+    u_short norm0, norm1;
+    u_short norm2, norm3;
+} TMD_PRIM;
 #else
 #define INFOF(...) (void)0
 #endif
@@ -406,7 +427,7 @@ typedef struct {
 typedef struct {
     s16 id;
     s16 quantity;
-    s16 enabled;
+    u16 enabled;
 } BattleItemReward; // size: 0x6
 
 typedef struct {
@@ -727,7 +748,7 @@ typedef struct {
     u8 elementMask[2];    // elements the elementalStrength applies to (u16 mask,
                           // same element bits as ArmorRecord.elementalMask)
     u8 statusProtect[4];  // status-immunity bitmask (u32); e.g. Ribbon sets most
-    u8 equipMask[2];      // equippable-by-character bitmask (see ArmorRecord);
+    u16 equipMask;        // equippable-by-character bitmask (see ArmorRecord);
                           // 0x01FF (all nine) on every accessory
     u16 restrictionMask;  // a set bit forbids: 0x01 sell, 0x02 use in battle,
                           // 0x04 use in menu (0xFFFE on every accessory)
@@ -780,11 +801,7 @@ typedef struct {
     /* 03 */ u8 unk3[3];
     /* 06 */ u8 activeLimits;
     /* 07 */ u8 unk7;
-    /* 08 */ struct {
-        u8 unk0[0xC];
-        u8 unkC;
-        u8 unkD[0xF];
-    } limitData[3];
+    /* 08 */ AttackData limitData[3];
 } BattleLimitData; // size:0x5C
 
 // ActiveCharacterData.characterFlags bits.
@@ -1295,7 +1312,12 @@ extern s32 g_BattleCharIdToCharId[14];
 extern MainMenuColorLabels g_Labels;    // labels indexed by Labels enum
 extern u8 g_MenuColors[NUM_MENU_COLOR]; // 4 corners x RGB
 extern FieldModelData* g_FieldModelData;
+// Selected effect files need a volatile pause read to match the original.
+#ifdef FF7_PAUSE_FLAG_VOLATILE
+extern volatile u8 D_80062D98;
+#else
 extern u8 D_80062D98;
+#endif
 // Set while a memory-card transfer is in flight and the savemap must not be
 // touched; battle code spin-waits on it.
 extern volatile u8 g_SavemapBusy;
@@ -1378,6 +1400,123 @@ extern s16 g_FieldLineCount;
 extern u16 g_FieldPaletteBuffer[64][16];
 extern s8 D_80095DCC;
 extern volatile s16 D_80095DD4;
+// The body of a loop that waits for the VSync callback to clear D_80095DD4 (a
+// fade or a swirl ends there). On the PS1 the interrupt runs the callback
+// during the wait. PSY-Z raises VBLANK only inside VSync(), so the native wait
+// calls it, one frame per pass.
+#ifdef PLATFORM_PSYZ
+#define WAIT_VSYNC_CALLBACK() VSync(0)
+#else
+#define WAIT_VSYNC_CALLBACK()
+#endif
+
+// The link word of an ordering-table entry, which some effects pass to
+// AddPrim or edit by hand (the original loads the entry, not its address).
+// On the PS1 the entry is the word; natively it is the tag of an 8-byte
+// entry (PSY-Z). The PS1 expression is unchanged.
+#ifdef PLATFORM_PSYZ
+#define OT_LINK(entry) ((entry).tag)
+#else
+#define OT_LINK(entry) (entry)
+#endif
+
+// `(x << 12) / 0` is original code (alex, berserk, kujata). The R3000 gives
+// -1 for a dividend of 0 or more and 1 for a negative one, after the break
+// the compiler puts before it; in native C the division is undefined.
+#ifdef PLATFORM_PSYZ
+#define DIV_BY_ZERO(x) ((x) >= 0 ? -1 : 1)
+#else
+#define DIV_BY_ZERO(x) ((x) / 0)
+#endif
+
+// Entry i of an ordering table that the C holds as words (u_long*, u32*,
+// u_long**). A PS1 entry is one word; a PSY-Z entry is an OT_TYPE of 8 bytes,
+// so stepping by words lands between entries. The PS1 expression is the same.
+#ifdef PLATFORM_PSYZ
+#define OT_ENTRY(ot, i) ((void*)&((OT_TYPE*)(ot))[i])
+#else
+#define OT_ENTRY(ot, i) (&(ot)[i])
+#endif
+
+// The link held in entry i of an ordering table that the C holds as pointers
+// (u_long**): addPrim(ot[i], p) loads the entry and adds p after the packet
+// it names, or after the entry it names when no packet is there yet. On the PS1 the
+// 24-bit link works as a pointer. Natively it is the tag of an 8-byte entry.
+#ifdef PLATFORM_PSYZ
+#define OT_ENTRY_LINK(ot, i) ((void*)((OT_TYPE*)(ot))[i].tag)
+#else
+#define OT_ENTRY_LINK(ot, i) ((ot)[i])
+#endif
+
+// A primitive tag written as one PS1 word: the length in the top byte, a
+// 24-bit link below. PSY-Z keeps the length in a word of its own and reads
+// that many words of the packet, so after such a write the native build sets
+// both parts. Nothing on the PS1.
+// A primitive kept in PS1 layout, in overlay data or named by split symbols:
+// natively a copy in PSY-Z layout for AddPrim (src/pc/ps1prim.c). The PS1
+// expression is unchanged.
+#ifdef PLATFORM_PSYZ
+void* PsyzPs1Prim(const void* ps1);
+#define PS1_PRIM(p) PsyzPs1Prim(p)
+#else
+#define PS1_PRIM(p) (p)
+#endif
+
+// A slot from an effect's particle pool, written without a test. The pools
+// return NULL when every slot is taken, and the PS1 then writes the particle
+// at address 0, kernel RAM that nothing reads (JAKI.BIN fills its pool of
+// 150). Natively address 0 faults, so the writes go to a static block
+// (src/pc/ps1prim.c). The PS1 expression is unchanged.
+#ifdef PLATFORM_PSYZ
+void* PsyzNullSlot(void* slot);
+#define PS1_NULL_SLOT(p) PsyzNullSlot(p)
+#else
+#define PS1_NULL_SLOT(p) (p)
+#endif
+
+// The tag of a primitive struct that the C declares itself: one word on the
+// PS1 (link and length), two natively (PSY-Z's P_TAG). PSYZ_TAG_LEN follows
+// a write of the PS1 length byte alone.
+#ifdef PLATFORM_PSYZ
+#define PRIM_TAG(name)                                                                                                 \
+    u_long name;                                                                                                       \
+    u_long name##Len
+#define PSYZ_TAG_LEN(p, len) setlen(p, len)
+#else
+#define PRIM_TAG(name) u32 name
+#define PSYZ_TAG_LEN(p, len)
+#endif
+
+// FF7's libgpu SetDrawMove takes only the packet: length 5, a cache flush
+// and the move command (asm/us/main/psxsdk/libgpu/prim.s); the C calls it
+// through a cast. PSY-Z's takes the four arguments of later libraries.
+#ifdef PLATFORM_PSYZ
+void Ps1SetDrawMove(DR_MOVE* p);
+#define SET_DRAW_MOVE_PS1(p) Ps1SetDrawMove((DR_MOVE*)(p))
+#else
+#define SET_DRAW_MOVE_PS1(p) ((void (*)(DR_MOVE*))SetDrawMove)(p)
+#endif
+// The same for a move packet kept in PS1 layout (add it with PS1_PRIM).
+#ifdef PLATFORM_PSYZ
+void Ps1SetDrawMoveBytes(void* p);
+#define SET_DRAW_MOVE_PS1_BYTES(p) Ps1SetDrawMoveBytes(p)
+#else
+#define SET_DRAW_MOVE_PS1_BYTES(p) ((void (*)(DR_MOVE*))SetDrawMove)(p)
+#endif
+
+#ifdef PLATFORM_PSYZ
+#define PSYZ_TAG_WORD(p, word) (setaddr(p, (u32)(word) & 0xFFFFFF), setlen(p, (u32)(word) >> 24))
+#else
+#define PSYZ_TAG_WORD(p, word)
+#endif
+
+// Natively 1 when movies are skipped (FF7_MOVIE_SKIP=1, no disc image, or
+// FF7_BOOT_MOVIE_FAST before the drive's movie): the field script's movie
+// lock is then held (src/pc/movie_native.c).
+#ifdef PLATFORM_PSYZ
+s32 NativeMovieSkip(void);
+#endif
+
 extern s16 g_PlayerModelId;
 extern s16 g_IsFieldLoading;
 extern volatile s16 g_PrevGameState;
@@ -1422,7 +1561,7 @@ void SysMemCopy32(void* dst, const void* src, const s32 len);
 void SysIncSeedForRandom(void);
 s32 SysGetKernBattleTextById(s32);
 const char* SysKernGetString(s32 type, s32 index, s32 blockOffset);
-void SysSetEngineErrorCode(s32, ...);
+void SysSetEngineErrorCode(); // callers pass one or two arguments
 void SysGiveApToEquippedMateria(s16 partyId, u16 ap);
 void func_8001C3C4(void);
 u32 InputReadPadsRaw(); // jet passes a pad id the main exe ignores
@@ -1448,7 +1587,6 @@ void SysMenuStoreFontVram(u_long* image);
 void SysMenuRestoreFontVram(u_long* image);
 void SysMenuLoadPartyPortraits(void);
 void SysMenuUnkNoop(s32 arg0);
-void SysMenuDrawDigitsWithoutLeadingZeroes(s32 x, s32 y, s32 value, s32 digits, s32 color);
 s32 SysGetSingleStringWidth(unsigned char* str);
 void SysMenuDrawString(s32 x, s32 y, const char*, s32 color); // print FF7 string
 s32 AkaoExec(void);
@@ -1463,12 +1601,12 @@ s32 SysAddCommandToTemp(s32);
 void SysMenuSetDrawMode(s32 dfe, s32 dtd, s32 tpage, RECT* tw);
 void SysMovieAbortPlay(void);
 s32 func_80034410(void);
-void SysMoviePlay(void* ptr, s16);
+void* SysMoviePlay(void* buffer, s32 movie);
 void* SysCdromGetPackPointer(void* ptr, s32);
 void SysCdromSetLzsExtract(void* src, void* dst);
 s32 func_80034D5C(void);
 s32 func_80036244(void* anim, u16 frame);
-void func_800354CC(void);
+s32 func_800354CC(void);
 void MENU_LoadTim(u_long* addr, s32 px, s32 py, s32 cx, s32 cy);
 void MENU_SetWindowColors(u8* menuColors);
 

@@ -133,7 +133,8 @@ static void func_8001D3C0(s16 x, s16 y) {
     g_PolyPtr.tile1++;
 }
 
-static void func_8001D47C(s16 x0, s16 x1, s16 y, s32 color) {
+// Not static: NAMEMENU.MNU calls it (namemenu.c).
+void func_8001D47C(s16 x0, s16 x1, s16 y, s32 color) {
     SetLineF2(g_PolyPtr.linef2);
     g_PolyPtr.linef2->r0 = color >> 16;
     g_PolyPtr.linef2->g0 = color >> 8;
@@ -166,7 +167,10 @@ static void func_8001D56C(s16 x0, s16 y0, s16 x1, s16 y1, s16 isYellow) {
     g_PolyPtr.linef2++;
 }
 
-static s16 SysMenuDrawDialogString(s16 x, s16 y, s16 w, u8* txt) {
+static s16 SysMenuDrawDialogString(s32 xPos, s32 yPos, s32 widthLimit, u8* txt) {
+    s16 x = xPos;
+    s16 y = yPos;
+    s16 w = widthLimit;
     RECT rect;
     u8 c;
     s32 width;
@@ -585,10 +589,52 @@ void SysMenuDrawCursor(s16 x, s16 y) {
 }
 
 static s32 D_80049214[4] = {600, 60, 10, 1}; // 10 minutes, 1 minute, 10 seconds, 1 second
-INCLUDE_ASM("asm/us/main/nonmatchings/1CDA4", SysMenuDrawDialogTimer);
+static void SysMenuDrawDialogTimer(s32 x, s32 y, s32 seconds) {
+    RECT rect;
+    s32 i;
+    s32 digit;
+
+    setSprt(g_PolyPtr.sprt);
+    SetShadeTex(g_PolyPtr.sprt, 1);
+    g_PolyPtr.sprt->x0 = x + 32;
+    g_PolyPtr.sprt->y0 = y;
+    g_PolyPtr.sprt->u0 = seconds & 1 ? 168 : 160;
+    g_PolyPtr.sprt->v0 = 80;
+    g_PolyPtr.sprt->w = 8;
+    g_PolyPtr.sprt->h = 21;
+    g_PolyPtr.sprt->clut = GetClut(0x100, 0x1EC);
+    AddPrim(g_CurrentOT, g_PolyPtr.sprt++);
+
+    if (seconds >= 6000) {
+        seconds = 5999;
+    }
+    for (i = 0; i < 4; i++) {
+        digit = seconds / D_80049214[i];
+        setSprt(g_PolyPtr.sprt);
+        SetShadeTex(g_PolyPtr.sprt, 1);
+        g_PolyPtr.sprt->x0 = x;
+        g_PolyPtr.sprt->y0 = y;
+        g_PolyPtr.sprt->u0 = (digit % 5) * 16 - 80;
+        g_PolyPtr.sprt->v0 = digit < 5 ? 80 : 104;
+        g_PolyPtr.sprt->w = 16;
+        g_PolyPtr.sprt->h = 21;
+        g_PolyPtr.sprt->clut = GetClut(0x100, 0x1EC);
+        AddPrim(g_CurrentOT, g_PolyPtr.sprt++);
+        if (i == 1) {
+            x += 8;
+        }
+        x += 16;
+        seconds %= D_80049214[i];
+    }
+    rect.x = 0;
+    rect.y = 0;
+    rect.w = 255;
+    rect.h = 255;
+    SysMenuSetDrawMode(0, 1, (u16)GetTPage(0, 1, 0x3C0, 0x100), &rect);
+}
 
 static s32 digit_splitter[8] = {10000000, 1000000, 100000, 10000, 1000, 100, 10, 1}; // digit splitter
-static void SysMenuDrawDialogDigits(s32 x, s32 y, s32 n, s32 len) {
+static void SysMenuDrawDialogDigits(s32 x, s32 y, s32 n, s32 len, s32 arg4) {
     RECT rect;
     s32 i;
     s32 uv;
@@ -617,6 +663,102 @@ static void SysMenuDrawDialogDigits(s32 x, s32 y, s32 n, s32 len) {
     SysMenuSetDrawMode(0, 1, GetTPage(0, 1, 0x3C0, 0x100), &rect);
 }
 
-INCLUDE_ASM("asm/us/main/nonmatchings/1CDA4", SystemMenuDrawDialog);
+// The original returns `int` and has no return statement. With `void` the
+// compiler fills the delay slot of the loop branch.
+s32 SystemMenuDrawDialog(WindowData* windows, s16 count, OT_TYPE* ot, s16 bufferIndex) {
+    DRAWENV drawenv;
+    MenuRect rect;
+    s16 i;
+    s32 x;
+    s32 y;
 
-static void func_8001F6AC(void) {}
+    _D_80062DFD = 1;
+    D_80062DBA++;
+    SysMenuSetOtag(ot);
+    SysMenuSetPoly(D_80077F64[bufferIndex]);
+    for (i = 0; i < count; i++) {
+        if (windows[i].state) {
+            D_80062DC4 = 0;
+            D_80062F9C = 0;
+            D_80062FF0 = 0;
+            if (windows[i].pointerEnabled) {
+                SysMenuDrawCursor(windows[i].pointerX, windows[i].pointerY);
+            }
+            switch (windows[i].numDisplayType) {
+            case WNDT_CLOCK:
+                SysMenuDrawDialogTimer(windows[i].numDisplayX, windows[i].numDisplayY, Savemap.countdown_timer_seconds);
+                break;
+            case WNDT_NUMERICAL:
+                SysMenuDrawDialogDigits(windows[i].numDisplayX, windows[i].numDisplayY, windows[i].numDisplayValue,
+                                        (u8)windows[i].numDisplayLength, windows[i].unk1C);
+                break;
+            }
+            D_80062DC0 = (windows[i].style >> 2) & 1;
+            D_80062DB4 = 7;
+            D_80062DB8 = 0;
+            D_80062DB6 = 0;
+            D_80062DBC = windows[i].stringLength;
+            if (SysMenuDrawDialogString(8, windows[i].textScrolling + 6, windows[i].width - 3, windows[i].text) + 16 >
+                windows[i].height - 3) {
+                windows[i].isFull = 1;
+            } else {
+                windows[i].isFull = 0;
+            }
+            x = windows[i].x;
+            y = windows[i].y;
+            if (bufferIndex) {
+                y += 8;
+            } else {
+                y += 240;
+            }
+            SetDefDrawEnv(&drawenv, x, y, windows[i].width, windows[i].height);
+            drawenv.isbg = 0;
+            drawenv.dfe = 1;
+            drawenv.clip.x = windows[i].x + 3 + (windows[i].width >> 1) - (windows[i].currentWidth >> 1);
+            drawenv.clip.y =
+                windows[i].y + (bufferIndex ? 11 : 243) + (windows[i].height >> 1) - (windows[i].currentHeight >> 1);
+            drawenv.clip.w = windows[i].currentWidth - 6;
+            drawenv.clip.h = windows[i].currentHeight - 6;
+            drawenv.tpage = 0x5F;
+            SetDrawEnv(g_PolyPtr.poly, &drawenv);
+            AddPrim(ot, g_PolyPtr.poly);
+            g_PolyPtr.dr_env++;
+            if (windows[i].style & WSTYLE_TRANS_BACKGROUND) {
+                D_80062DC8 = 1;
+            } else {
+                D_80062DC8 = 0;
+            }
+            if (!(windows[i].style & WSTYLE_BACKGROUND_BORDER_OFF)) {
+                if (*(s32*)&windows[i].width != *(s32*)&windows[i].currentWidth) {
+                    SysMenuSetWindowRect(&rect, (windows[i].width >> 1) - (windows[i].currentWidth >> 1),
+                                         (windows[i].height >> 1) - (windows[i].currentHeight >> 1),
+                                         windows[i].currentWidth, windows[i].currentHeight);
+                    SysMenuDrawWindow(&rect);
+                } else {
+                    SysMenuSetWindowRect(&rect, 0, 0, windows[i].width, windows[i].height);
+                    SysMenuDrawWindow(&rect);
+                }
+            }
+            x = windows[i].x;
+            y = windows[i].y;
+            if (bufferIndex) {
+                y += 8;
+            } else {
+                y += 240;
+            }
+            SetDefDrawEnv(&drawenv, x, y, windows[i].width, windows[i].height);
+            drawenv.isbg = 0;
+            drawenv.dfe = 1;
+            drawenv.tpage = 0x5F;
+            SetDrawEnv(g_PolyPtr.poly, &drawenv);
+            AddPrim(ot, g_PolyPtr.poly);
+            g_PolyPtr.dr_env++;
+            D_80062DC8 = 0;
+            windows[i].stringByteLength = D_80062FF0;
+            windows[i].currentRow = D_80062F9C;
+        }
+    }
+}
+
+// Not static: EQIPMENU.MNU calls it.
+void func_8001F6AC(void) {}

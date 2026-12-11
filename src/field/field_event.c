@@ -2,6 +2,18 @@
 #include <game.h>
 #include <libetc.h>
 #include "field_private.h"
+#ifdef PLATFORM_PSYZ
+// src/pc/main.c: with FF7_TRACE=2 the native build logs the first runs of
+// each field script instruction (the script a stop runs, and its branches)
+void NativeTraceOp(void);
+#define TRACE_OP() NativeTraceOp()
+// and the state a field's scripts start from, before FieldEventInit changes it
+void NativeTraceFieldInit(void);
+#define TRACE_INIT() NativeTraceFieldInit()
+#else
+#define TRACE_OP()
+#define TRACE_INIT()
+#endif
 
 char g_FieldDebugDigits[16] = "0123456789ABCDEF";
 char g_FieldDebugDigitsLower[16] = "0123456789abcdef";
@@ -26,6 +38,7 @@ static void UpdatePositionCursor(OT_TYPE* ot);
 static void DrawPositionCursor(OT_TYPE* ot);
 
 void FieldEventInit(FieldState* fieldState, FieldEntity* fieldModels, FieldScriptHeader* fieldScripts) {
+    TRACE_INIT();
     g_pFieldState = fieldState;
     g_FieldModels = fieldModels;
     g_FieldScripts = fieldScripts;
@@ -262,6 +275,7 @@ static void FieldEventRunInit(void) {
 
         // Keep executing the init script until we reach 0x00 = RET opcode.
         while ((g_FieldCurrentOpcode = ((u8*)g_FieldScripts)[g_FieldScriptPC[g_CurrentEntity]]) != 0) {
+            TRACE_OP();
             g_FieldOpcodes[g_FieldCurrentOpcode]();
         }
         g_FieldScriptPC[g_CurrentEntity]++; // Advance PC to the start of the
@@ -400,6 +414,7 @@ static void FieldEventOpcodeCycle(void) {
                     }
                 }
                 g_FieldCurrentOpcode = ((u8*)g_FieldScripts)[g_FieldScriptPC[g_CurrentEntity]];
+                TRACE_OP();
 
                 // Script can yield early if opcode returns 1.
                 if (g_FieldOpcodes[g_FieldCurrentOpcode]()) {

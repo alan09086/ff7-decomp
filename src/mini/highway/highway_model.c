@@ -52,6 +52,17 @@ u8* HighwayModelCreatePktsForPart(FieldModelPart* part, u8* nextFree, s32 reloca
     if (relocate) {
         part->data = (u8*)(part + 1);
     }
+#ifdef PLATFORM_PSYZ
+    // As in FieldModelCreatePktsForPart: the size in the model file counts PS1 primitives. A native primitive is
+    // larger, and the second buffer starts at this size.
+    buffer = part->polyGT4Count * sizeof(POLY_GT4) + part->polyGT3Count * sizeof(POLY_GT3) +
+             part->polyFT4Count * sizeof(POLY_FT4) + part->polyFT3Count * sizeof(POLY_FT3) +
+             part->polyF3Count * sizeof(POLY_F3) + part->polyF4Count * sizeof(POLY_F4) +
+             part->polyG3Count * sizeof(POLY_G3) + part->polyG4Count * sizeof(POLY_G4);
+    if (part->packetBufferSize < buffer) {
+        part->packetBufferSize = buffer;
+    }
+#endif
     part->packets = nextFree;
     uOffset4 = (modelId % 4) * 64;
     vOffset4 = (modelId / 4) * 32;

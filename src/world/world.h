@@ -88,6 +88,9 @@ typedef struct {
     /* 0x10 */ FieldModelEntry* models;
 } WmPackModels;
 
+// The terrain primitives of one render buffer: 0x20800 bytes on the PS1
+#define WM_TERRAIN_PRIMS 3328
+
 // One half of the world map double buffer
 typedef struct {
     /* 0x0000 */ DRAWENV draw;
@@ -137,13 +140,14 @@ typedef struct WorldActor {
     /* 0x50 */ u8 actorType;
     /* 0x51 */ u8 flags1;
     /* 0x52 */ u8 scriptCallModel;
-    /* 0x53 */ s8 unk53;
+    /* 0x53 */ u8 unk53;
     /* 0x54 */ u8 scriptCallDepth;
     /* 0x55 */ u8 horizontalSpeed;
     /* 0x56 */ u8 waitFrames;
     /* 0x57 */ u8 scriptPriority;
     /* 0x58 */ u8 unk58;
-    /* 0x59 */ s8 unk59[3];
+    /* 0x59 */ u8 unk59;
+    /* 0x5A */ u8 unk5A[2];
     /* 0x5C */ s8 verticalSpeed;
     /* 0x5D */ s8 animId;
     /* 0x5E */ s8 unk5E;
@@ -207,12 +211,13 @@ s32 GetGraphType(void);
 MATRIX* MulMatrix0(MATRIX*, MATRIX*, MATRIX*);
 MATRIX* MulRotMatrix0(MATRIX*, MATRIX*);
 s16 WmUpdateCameraTransition(void);
-s32 func_800A19FC(WorldChunkHeader*, SVECTOR*, WorldStoredTriangle*, s16*, s32, s16*, s32);
+s32 func_800A19FC(WorldChunkHeader* chunk, SVECTOR* pos, WorldStoredTriangle* stored, s16* height,
+                  WorldTriangle** outTri, s16* outTerrain, u8 modelType);
 void func_800A31C0(s16);
 void func_800A368C(s32);
 void WmExtractLoopCoordsTopBottomParts(VECTOR*, SVECTOR*, s16*, s16*);
 void WmLoopCoordsAroundWorld(VECTOR*);
-void func_800A5AD8(WorldChunkHeader*);
+void func_800A5AD8(WorldChunkHeader* chunk);
 void func_800A6994(VECTOR*, s32);
 void WmCleanEntityStruct(WorldActor*);
 void WmUnlinkEntityFromAll(WorldActor*);
@@ -277,7 +282,7 @@ void func_800B1C80(WorldChunkHeader*);
 void ResetEffectState();
 s32 WmGetHorizonCurveDrop(s32, s32);
 void WmDrawGroundQuad(s16, s16, s16, s16, POLY_FT4*, s32);
-void func_800B5C7C(WorldActor*);
+void func_800B5C7C(WorldActor* actor);
 void* WmGetModelDataByModelId(s16);
 s32 WmGetModelTotalRenderPacketSize(FieldModelEntry*);
 void WmLoadPcCharModelFile(s16);
@@ -316,7 +321,7 @@ extern s32 D_800C6628[];
 extern s32 D_800C6638[];
 extern CVECTOR D_800C6768;
 extern CVECTOR D_800C676C;
-extern POLY_G4 D_800C6770[1];
+extern POLY_G4 D_800C6770[2]; // one per render buffer
 extern SVECTOR D_800C70DC[];
 extern u8 D_800C7114[][32];
 extern u8 D_800C72B4[16][4]; // size: 0x40
@@ -423,13 +428,8 @@ extern POLY_FT4 D_8010B084[2][3];
 extern s32 D_8010B174;
 extern Unk8010B178 D_8010B178[0x10];
 extern Unk8010B3B8* D_8010B3B8;
-typedef struct {
-    /* 0x00 */ DR_MODE mode;
-    /* 0x0C */ u8 unk0C[0x18];
-} Unk8010B434; // size:0x24
-
-extern Unk8010B434 D_8010B434[2];
-extern s32 D_8010B47C;
+extern DR_MODE D_8010B434[2][3]; // the draw modes of the three fade layers, for each render buffer
+extern s32 D_8010B47C[3];
 extern WorldZolomSegment D_8010C2AC[0x30];
 extern WorldZolomSegment* D_8010C42C;
 extern POLY_FT4 D_8010C430[2][12];
@@ -440,20 +440,16 @@ extern s32 D_8010C800;
 extern s32 D_8010C804;
 extern s32 D_8010C808;
 extern WorldStoredTriangle D_8010C80C[];
-extern WorldTriangleRef D_8010C83C;
+extern WorldTriangleRef D_8010C83C[];
 extern WorldTriangleRef* D_8010CA1C;
-extern s32 D_8010CA20;
+extern WorldTriangleRef* D_8010CA20;
 extern WorldChunkHeader* D_8010CA24[20];
 extern WorldChunkHeader** D_8010CA74;
 extern s32 D_8010CA78;
 extern s32 D_8010CA8C;
 extern s32 D_8010CAF8;
-extern s32 D_8010CAC0;
-extern s32 D_8010CAC4;
-extern s32 D_8010CAC8;
-extern s32 D_8010CACC;
-extern s32 D_8010CAD0;
-extern s32 D_8010CAD4;
+extern WorldTriangleRef* D_8010CAC0[3];
+extern s32 D_8010CACC[3];
 extern s32 D_8010CAF0;
 extern s32 D_8010CAF4;
 extern s16 D_8010CAFC;
@@ -491,9 +487,11 @@ typedef struct {
 } WorldPartData;
 
 typedef struct {
-    /* 0x00 */ u8 unk0[6];
+    /* 0x00 */ s16 x;
+    /* 0x02 */ s16 z;
+    /* 0x04 */ s16 unk4;
     /* 0x06 */ s16 timer;
-    /* 0x08 */ u8 unk8[0xC];
+    /* 0x08 */ s8 unk8[0xC];
 } WorldSoundArea; // size: 0x14
 
 extern WorldSoundArea D_800C68E8[3];
@@ -551,8 +549,21 @@ extern MATRIX D_800C6808;
 extern MATRIX D_800C6828;
 extern MATRIX D_800C6848;
 extern u8 D_800C6940;
-extern u8 D_800C6A10[];
-extern s32 D_800C74C4[][2];
+typedef struct {
+    /* 0x0 */ u8 duration; // bit 7 ends the animation
+    /* 0x1 */ u8 flags;    // bits 0-1: blend mode
+    /* 0x2 */ u8 width;    // in units of 16
+    /* 0x3 */ u8 height;   // in units of 16
+    /* 0x4 */ u8 u0;
+    /* 0x5 */ u8 v0;
+    /* 0x6 */ u8 u1;
+    /* 0x7 */ u8 v1;
+    /* 0x8 */ u16 clut;
+    /* 0xA */ u8 unkA[2];
+} WorldSpriteFrame; // size: 0xC
+
+extern WorldSpriteFrame D_800C6A10[];
+extern s32 D_800C74C4[]; // pairs: sector, size
 extern u8* D_800C80BC;
 extern u8* D_8010AD50;
 extern s32 D_8010CB20;
@@ -564,17 +575,22 @@ typedef struct WorldSprite {
     /* 0x04 */ s32 x;
     /* 0x08 */ s32 y;
     /* 0x0C */ s32 z;
-    /* 0x10 */ u8 unk10[0xA];
+    /* 0x10 */ s32 unk10;
+    /* 0x14 */ s16 velocityX;
+    /* 0x16 */ s16 velocityY;
+    /* 0x18 */ s16 velocityZ;
     /* 0x1A */ s16 rotY;
     /* 0x1C */ u8 type;
     /* 0x1D */ u8 unk1D;
     /* 0x1E */ u8 rotate;
-    /* 0x1F */ u8 unk1F[5];
+    /* 0x1F */ u8 gravity;
+    /* 0x20 */ s16 unk20;
+    /* 0x22 */ s16 unk22;
     /* 0x24 */ POLY_FT4 prims[2];
 } WorldSprite; // size: 0x74
 
 extern WorldSprite* D_8010D9A8;
-void func_800B3C40(POLY_FT4*, u8*, SVECTOR*, u8);
+void func_800B3C40(POLY_FT4* poly, WorldSpriteFrame* frame, SVECTOR* pos, s16 rotate);
 extern s32 D_8010D9AC;
 extern s32 D_8010D9B0;
 extern s32 D_8010D9B4;

@@ -1,9 +1,9 @@
 #ifndef HIGHWAY_PRIVATE_H
 #define HIGHWAY_PRIVATE_H
 
-#include "types.h"
+#include <psxsdk/types.h>
 #include <game.h>
-#include <inline_o.h>
+#include <psxsdk/inline_o.h>
 #include <libetc.h>
 #include "../jet/jet_model.h"
 
@@ -468,6 +468,11 @@ s16 HighwayObjectIndexAlloc(void);
 void HighwayObjectIndexFree(s16 index);
 HighwayObject* HighwayObjectSpawn(s16 x, s16 y, s16 z, s16 type, s16 modelId);
 
+#ifdef PLATFORM_PSYZ
+// The Psy-Q csqrt of main: libm's csqrt is the complex one, so the native
+// build gives it a name of its own (src/pc/mini_highway.c)
+#define csqrt PsyqCsqrt
+#endif
 long csqrt(long a);
 
 void HighwayTexturesInit(void);

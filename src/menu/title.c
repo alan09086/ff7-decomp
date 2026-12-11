@@ -4,6 +4,8 @@
 #include "savemenu.h"
 #include <libetc.h>
 
+void SysMenuDrawDigitsWithoutLeadingZeroes(s32 x, s32 y, s32 value, s32 digits, s32 color);
+
 s32 g_TitleResult;
 u8 D_801E369C[4];
 s32 D_801E36A0;

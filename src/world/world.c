@@ -4,12 +4,40 @@
 #include <libetc.h>
 #include <psxsdk/inline_o.h>
 
+#ifdef PLATFORM_PSYZ
+// Native only: battle.c defines these two names too, and both overlays link
+// into one program there.
+#define func_800A71E8 WORLD_func_800A71E8
+#define func_800ADC70 WORLD_func_800ADC70
+// src/pc/stubs_world.c
+extern POLY_GT3 g_WmTerrainPrims[2][WM_TERRAIN_PRIMS];
+void NativeWorldInit(void);
+void NativeDriveWorldVehicle(s32* exitAction, s32* fieldId);
+void NativeDriveWorldVehicleCheck(s32 actual, s32 map);
+void NativeTraceWorldControl(s32 enable, s32 reason, s32 last, s32 state); // src/pc/main.c
+void NativeTraceWorldScriptControl(s32 actorType, s32 scriptIdx);          // src/pc/main.c
+// A native primitive is at most 5/4 of its PS1 size (POLY_F3: 20 bytes, 16 on the PS1). The model
+// packets that the PS1 builds from 0x80117000 to the model file at 0x8013A7CC, and from 0x8014FC00 to
+// the map buffers at 0x80156000, get native buffers of 5/4 that room. On 2026-10-28 the player's
+// packets ran 0x7D0 bytes into the first map buffer, and the next map block read a broken header.
+extern u8 g_WmSetModelPackets[(0x8013A7CC - 0x80117000) * 5 / 4];
+extern u8 g_WmPcModelPackets[(0x80156000 - 0x8014FC00) * 5 / 4];
+extern u8 g_WmPackModelPackets[(0x801BD800 - 0x8016D000) * 5 / 4];
+#define WM_SET_MODEL_PACKETS ((s32)g_WmSetModelPackets)
+#define WM_PC_MODEL_PACKETS ((s32)g_WmPcModelPackets)
+#else
+#define WM_SET_MODEL_PACKETS 0x80117000
+#define WM_PC_MODEL_PACKETS 0x8014FC00
+#endif
+
 static void WmSetActiveEntityDirectionAndRot(s16 arg0);
 static void WmGetPosFromPcEntity(VECTOR* arg0);
 static void WmGetPos2FromPcEntity(VECTOR* arg0);
 static void WmSetPcEntityAsActiveEntity(void);
 static void func_800B7820(void);
 static s32 func_800BC1AC(void);
+static s32 func_800A45F4(void);
+static s32 WmGetPcEntityTerrainId(void);
 static void func_800AA8D8(s16 arg0, s16 arg1, s16 arg2);
 WorldListNode* WmAssignRegionToNode(WorldListNode* node);
 static s32 WmGetPcEntityWalkmeshRegion(void);
@@ -25,11 +53,11 @@ void WmRotateVectorByYAngle(SVECTOR* vec, s16 angle);
 void WmQueueBlocksAroundPos(VECTOR* pos);
 void func_800A5E28(void);
 void WmRequestVisibleChunks(VECTOR* pos, s16 angle);
-s32 func_800A63FC(WorldChunkHeader*, s16, s16, s16*, s16*);
+s32 func_800A63FC(WorldChunkHeader* chunk, s16 chunkX, s16 chunkZ, s16* x, s16* z);
 static WorldChunkHeader* AllocChunk(void);
-void func_800A6168(VECTOR*, s32, s32 (*)[5]);
-void func_800A71E8(VECTOR*, VECTOR*, VECTOR*, s16);
-void WmMovePcEntityByDistance(s32);
+void func_800A6168(VECTOR* pos, s32 angle, s32 visible[5][5]);
+void func_800A71E8(VECTOR* prev, VECTOR* pos, VECTOR* next, s16 angle);
+void WmMovePcEntityByDistance(s32 distance);
 static void WmRestoreEntityPosAndDirFromSavemap(WorldActor* arg0);
 s32 func_800ADFC0(void);
 static s32 func_800B0800(void);
@@ -41,6 +69,8 @@ static void RegisterChunksForNode(WorldListNode* arg0);
 static void WmAbortMapLoading(void);
 static void func_800A9064(s16 x, s16 z);
 static s32 WmAddMutexPriority(s16 arg0);
+static void* WmGetSkyboxOverlayCurrRenderBuffer(void);
+static void* WmGetSkyboxOverlayCurrTextureSettingBuffer(void);
 void func_800AF1A8(u32 arg0, s32 arg1);
 static s16 func_800AF9A0(VECTOR* arg0);
 static void WmSetFadeIn(s32 arg0, s32 arg1);
@@ -73,29 +103,46 @@ static void WmDialogSetModeAndPermanency(s16 window, s16 style, s16 preventClose
 void func_800B4244(void);
 void WmCalculateBoneMatrixes(void*, MATRIX*, s32, s32);
 void WmCalculateModelLighting(void*, u8*);
-void func_800B5314(WorldActor*, s32);
+void WmUpdateModelPacket(FieldModelEntry* model, u8* packet);
+s32 WmUpdateModelLighting(FieldModelEntry* model, u8* light);
+void WmUpdateModelPacket2(FieldModelEntry* model);
+void func_800B5314(WorldActor* actor, s32 type);
+void func_800B45DC(WorldActor* actor, s32 moving);
+static void func_800AA2B8(void);
+static void func_800AA6A4(void);
+static void func_800AA6D0(WorldChunkHeader* arg0);
+void func_800B3418(s16 x, s16 z);
+void func_800BCA78(SVECTOR* vertices, s32 nearDepth);
+void func_800BCB2C(void);
+void func_800BCBE8(WorldTriangle* tris, WorldTriangle* end, SVECTOR* norms, u32* prims);
+void func_800A9E14(VECTOR* pos);
+static void SetCurrentTriangle(WorldChunkHeader* arg0, WorldTriangle* arg1);
+static void BlendActorFacing(s16 arg0);
+static void WmSetPcEntityTerrainData(s16 walkmesh);
+void WmUpdateModelByAnimationFrame(FieldModelEntry* model, WorldActor* actor, s16 animId, s16 frame, SVECTOR* rot);
+void func_800B39B4(s16 offsetAngle, s16 velocityAngle, s16 effect, s16 gravity);
 void WmDialogUpdate(void);
 void WmFadeInit(void);
 void WmFadeRender(void);
 void WmHandleButtons(void);
 void WmLoadTxzDataAndInit(s32 arg0);
-void WmRenderAll(s16);
+void WmRenderAll(s16 sync);
 void WmScriptInitVariables(WorldScriptData* data);
 void WmUiMapCreate(void);
-void WmUiMapUpdate(s16);
-void WmUpdateLightingFromPoints(VECTOR*);
+void WmUiMapUpdate(s16 angle);
+void WmUpdateLightingFromPoints(VECTOR* pos);
 void WmUpdateSkyboxOverlayVertexes(s16 angle);
 void func_800A12AC(void);
 void WmUpdateWorldState(void);
 void func_800A3C74(void);
 void WmUpdateStreamingAndCamera(s16 angle, s32 arg1);
 void func_800A835C(void);
-void func_800AEA48(s16);
+void func_800AEA48(s16 angle);
 void func_800B04AC(void);
 void func_800B650C(void);
 void WmReadSavemap(s32* arg0, s32* arg1, s32 arg2);
 void func_800B0250(void);
-void func_800B0334(s32);
+void func_800B0334(s32 row);
 static void WmInitModelVariablesAndArray(void);
 static void func_800B7104(s16 arg0);
 void WmInitMusicData(WmDataHeader* file);
@@ -177,8 +224,8 @@ static u32* AllocPrims(s32 arg0) {
     u32* ret;
 
     cur = D_800D05E0;
-    next = (u32*)((arg0 * 0x28) + (s32)cur);
-    if (next < (u32*)((u8*)D_800D05DC + 0x20800)) {
+    next = (u32*)((arg0 * sizeof(POLY_GT3)) + (s32)cur);
+    if (next < (u32*)((u8*)D_800D05DC + WM_TERRAIN_PRIMS * sizeof(POLY_GT3))) {
         D_800D05E0 = next;
         ret = cur;
     } else {
@@ -224,8 +271,14 @@ void WmLoadTxzDataAndInit(s32 arg0) {
     u32* dst;
     s32 i;
 
+#ifdef PLATFORM_PSYZ
+    // A native POLY_GT3 is 4 bytes larger: the two buffers are native storage (src/pc/stubs_world.c)
+    D_800C84F4[0].gt3 = g_WmTerrainPrims[0];
+    D_800C84F4[1].gt3 = g_WmTerrainPrims[1];
+#else
     D_800C84F4[0].gt3 = (POLY_GT3*)0x801BD800;
     D_800C84F4[1].gt3 = (POLY_GT3*)0x801DE000;
+#endif
     SetDefDrawEnv(&D_800C84F4[0].draw, 0, 8, 320, 224);
     SetDefDrawEnv(&D_800C84F4[1].draw, 0, 240, 320, 224);
     D_800C84F4[1].draw.isbg = 1;
@@ -249,6 +302,7 @@ void WmLoadTxzDataAndInit(s32 arg0) {
         WmLzsDecompress((s32*)D_800E567C, (u8*)0x80117000);
         WmLoadTxzFile(*&D_800C744C[mapId].loc, *&D_800C744C[mapId].len, (u_long*)0x80190000, 1);
         while (D_80095DD4) {
+            WAIT_VSYNC_CALLBACK();
         }
         for (src = (u32*)0x80117000; *src; src += *src >> 2) {
             LoadImage((RECT*)(src + 1), src + 3);
@@ -264,6 +318,7 @@ void WmLoadTxzDataAndInit(s32 arg0) {
     } else {
         WmLoadTxzFile(*&D_800C73E4[mapId].loc, *&D_800C73E4[mapId].len, (u_long*)0x8013A7CC, 1);
         while (D_80095DD4) {
+            WAIT_VSYNC_CALLBACK();
         }
         file = (WmDataHeader*)0x8013A7D0;
     }
@@ -375,7 +430,41 @@ static void WmPrepareForRender(void) {
     ClearOTagR(D_800BD130, 0x1000);
 }
 
-INCLUDE_ASM("asm/us/world/nonmatchings/world", WmRenderAll);
+// One entry of the animated texture table that follows the count word in D_800D75EC.
+typedef struct {
+    u32 offset;
+    u16 frameSize;
+    u8 frameCount;
+    u8 frameDuration;
+} WorldTextureAnimation;
+
+void WmRenderAll(s16 sync) {
+    WorldTextureAnimation* animation;
+    u32* image;
+    u32 i;
+    s32 otIndex;
+
+    addPrim(&D_800BD130[0x9C4], &D_800E5680[WmGetCurrRenderBufferId()]);
+    otIndex = 0x9C4;
+    if (D_800E55F4 != 0) {
+        addPrim(&D_800BD130[0x9C4], WmGetSkyboxOverlayCurrRenderBuffer());
+        addPrim(&D_800BD130[0x9C4], WmGetSkyboxOverlayCurrTextureSettingBuffer());
+    }
+    VSync(1);
+    animation = (WorldTextureAnimation*)&D_800D75EC[1];
+    for (i = 0; i < D_800D75EC[0]; i++) {
+        image = D_800D75EC + (animation->offset >> 2) +
+                (animation->frameSize >> 2) * ((VSync(-1) / animation->frameDuration) % animation->frameCount);
+        animation++;
+        LoadImage((RECT*)(image + 1), (u_long*)(image + 3));
+    }
+    DrawSync(0);
+    VSync(sync - (sync == 1));
+    ResetGraph(1);
+    PutDrawEnv(&D_800D05E4->draw);
+    PutDispEnv(&D_800D05E4->disp);
+    DrawOTag(&D_800BD130[otIndex]);
+}
 
 static void WmSetShaking(s32 arg0) { D_800E5630 = arg0; }
 
@@ -387,9 +476,184 @@ static OT_TYPE* func_800A16E0(void) {
     return &D_800BD130[0x9C4];
 }
 
-INCLUDE_ASM("asm/us/world/nonmatchings/world", WmIsTerrainPassableByModel);
+// Says whether a model type may enter a terrain type. Each model has a bit mask over the 32 terrain types, and
+// some depend on the map (func_800BC1AC) and on a player who stands on terrain 13 or 14 in that model.
+extern s32 D_800C6614[]; // terrain masks of model 19, by func_800A45F4
 
-INCLUDE_ASM("asm/us/world/nonmatchings/world", func_800A19FC);
+s32 WmIsTerrainPassableByModel(s32 terrain, u8 modelType) {
+    s32 open;
+    s32 riding;
+
+    open = (terrain & 0xE0) != 0xE0;
+    riding = 0;
+    if ((WmGetPcEntityTerrainId() == 13 || WmGetPcEntityTerrainId() == 14) && WmGetModelIdFromPcEntity() == modelType) {
+        riding = 1;
+    }
+    switch (modelType) {
+    case 0:
+    case 1:
+    case 2:
+        return ((riding ? 0x20006000 : 0x721B6F83) >> (terrain & 0x1F)) & 1;
+    case 4:
+        if (func_800BC1AC() == 2) {
+            s32 result = 0;
+
+            if ((((riding ? 0x20006000 : 0x321B6F83) >> (terrain & 0x1F)) & 1) && open) {
+                result = 1;
+            }
+            return result;
+        }
+        return ((riding ? 0x20006000 : 0x321B6F83) >> (terrain & 0x1F)) & 1;
+    case 19:
+        if (func_800BC1AC() == 2) {
+            s32 result = 0;
+
+            if ((((riding ? 0x20006000 : 0x321B6F83) >> (terrain & 0x1F)) & 1) && open) {
+                result = 1;
+            }
+            return result;
+        }
+        return ((!riding ? D_800C6614[func_800A45F4()] : 0x20006000) >> (terrain & 0x1F)) & 1;
+    case 3:
+        if (func_800BC1AC() == 2) {
+            s32 result = 0;
+
+            if ((0x021B6F83 >> (terrain & 0x1F)) & 1) {
+                result = open != 0;
+            }
+            return result;
+        }
+        if (D_800E5658 < 0) {
+            return (terrain & 0x1F) == 0;
+        }
+        break;
+    case 5:
+        if (WmIsPcEntityPosNeedRecalculation()) {
+            if (func_800BC1AC() == 2) {
+                return (0x70 >> (terrain & 0x1F)) & 1;
+            }
+            if (D_800E5658 < 0) {
+                return (0x70 >> (terrain & 0x1F)) & 1;
+            }
+            break;
+        }
+        if (func_800BC1AC() == 2) {
+            return (0x20800 >> (terrain & 0x1F)) & 1;
+        }
+        return (0x70 >> (terrain & 0x1F)) & 1;
+    case 6:
+        if (func_800BC1AC() == 2) {
+            s32 result = 0;
+
+            if ((0x021B6F83 >> (terrain & 0x1F)) & 1) {
+                result = open != 0;
+            }
+            return result;
+        }
+        return (0x331B6F13 >> (terrain & 0x1F)) & 1;
+    case 13:
+        if (func_800BC1AC() == 2) {
+            s32 result = 0;
+
+            if ((0x021B6F83 >> (terrain & 0x1F)) & 1) {
+                result = open != 0;
+            }
+            return result;
+        }
+        return (0x04048008 >> (terrain & 0x1F)) & 1;
+    case 8:
+        return (0x04040008 >> (terrain & 0x1F)) & 1;
+    case 100:
+        return (terrain & 0x1F) == 7;
+    }
+    return 1;
+}
+
+s32 func_800BCECC(WorldTriangle* tri, SVECTOR* point, s32* height);
+
+// Finds the triangle of the chunk under a point: first among the stored triangles of the caller, then among
+// all triangles of the chunk, where the one closest in height wins. Returns whether the model may stand on it.
+s32 func_800A19FC(WorldChunkHeader* chunk, SVECTOR* pos, WorldStoredTriangle* stored, s16* height,
+                  WorldTriangle** outTri, s16* outTerrain, u8 modelType) {
+    SVECTOR* point = (SVECTOR*)0x1F8003F8;
+    s32 y;
+    WorldStoredTriangle* it;
+    WorldTriangle* tri;
+    WorldTriangle* bestTri;
+    s32 found;
+    s32 best;
+    s32 bestY;
+    s32 distance;
+    s32 terrain;
+    s32 current;
+    s32 oldY;
+
+    found = 0;
+    *point = *pos;
+    best = 0x7FFFFFFF;
+    oldY = *height;
+    bestTri = NULL;
+    if (stored != NULL) {
+        for (it = stored; it < &stored[6]; it++) {
+            if (found > 0) {
+                break;
+            }
+            // Compare both 16-bit chunk coordinates as one word.
+            if (it->tri != NULL && *(s32*)&it->x == *(s32*)&chunk->x && func_800BCECC(it->tri, point, &y)) {
+                found = -1;
+                bestY = y;
+                terrain = it->tri->walkabilityAndScript | (((u8*)it->tri)[0xB] << 8);
+                if (WmIsTerrainPassableByModel(terrain, modelType)) {
+                    bestTri = it->tri;
+                    found = 1;
+                }
+            }
+        }
+    }
+    if (found == 0) {
+        for (tri = chunk->tris; tri < &chunk->tris[chunk->numTris]; tri++) {
+            if (func_800BCECC(tri, point, &y)) {
+                current = tri->walkabilityAndScript | (((u8*)tri)[0xB] << 8);
+                if (modelType != 3 && modelType != 5 && D_800E5634 != 2) {
+                    distance = ABS(y - oldY);
+                } else {
+                    distance = y;
+                }
+                if (distance < best) {
+                    found++;
+                    bestTri = tri;
+                    bestY = y;
+                    terrain = current;
+                    best = distance;
+                }
+            }
+        }
+        if (found != 0) {
+            if (stored != NULL && bestTri != NULL) {
+                for (it = &stored[4]; it >= stored; it--) {
+                    it[1] = it[0];
+                }
+                stored[0].tri = bestTri;
+                stored[0].x = chunk->x;
+                stored[0].z = chunk->z;
+            }
+            if (!WmIsTerrainPassableByModel(terrain, modelType)) {
+                bestTri = NULL;
+                found = 0;
+            }
+        }
+    }
+    if (outTerrain != NULL) {
+        *outTerrain = terrain;
+    }
+    if (height != NULL) {
+        *height = bestY;
+    }
+    if (outTri != NULL) {
+        *outTri = bestTri;
+    }
+    return found > 0;
+}
 
 static s32 func_800A1D04(void) { return D_800E5648; }
 
@@ -498,6 +762,9 @@ static void func_800A2108(s32 arg0, s32 arg1) {
     VECTOR sp10;
     s32 var_a1;
 
+#ifdef PLATFORM_PSYZ
+    NativeTraceWorldControl(arg0, arg1, D_800E5600, D_800E566C);
+#endif
     if (arg0 != 0) {
         if (arg1 == D_800E5600 || D_800E5600 == 6) {
             D_800E55FC = 1;
@@ -512,7 +779,335 @@ static void func_800A2108(s32 arg0, s32 arg1) {
 
 static s32 func_800A21A4(void) { return D_800E55FC; }
 
-INCLUDE_ASM("asm/us/world/nonmatchings/world", WmHandleButtons);
+static s32 WmSnowUpdate(s32 arg0, s32 arg1);
+static void WmSetActiveEntityDirection(s16 arg0);
+static void WmAddToActiveEntityY(s32 arg0);
+static s32 func_800A984C(void);
+static void func_800B65A4(u32 arg0, s32 arg1);
+static void WmSubmarineFloatToPlanet(void);
+static void WmSubmarineSubmergeUnderwater(void);
+static void func_800B37E0(s32* arg0, s32* arg1);
+static void WmMoveActiveEntity(s32 arg0, s32 arg1);
+static WorldActor* func_800AA640(void);
+static s32 func_800A9240(void);
+extern s32 D_800C84C4;
+extern u32 D_800C84C8;
+extern s16 D_800C84CC;
+extern s16 D_800C84D0;
+
+void WmHandleButtons(void) {
+    MATRIX m;
+    SVECTOR move;
+    SVECTOR rot;
+    VECTOR out;
+    VECTOR pos;
+    long flag;
+    s32 dx;
+    s32 dz;
+    u32 pad;
+    s32 modelId;
+    s32 speed;
+    s32 flying;
+    s32 turn;
+    s32 climb;
+    s32 n;
+    s32 shoulder;
+    s32 decrease;
+    s32 increase;
+    s32 step;
+    s32 shift;
+    s32 swing;
+    s32 dir;
+    s32 banking;
+
+    dz = 0;
+    dx = 0;
+    WmSetPcEntityAsActiveEntity();
+    modelId = WmGetModelIdFromPcEntity();
+    if (D_800E55FC) {
+        if (D_800E5628 <= 0 && func_800A82F0()) {
+            pad = InputReadPads();
+            if (D_800E5648 != 2 && D_800E5648 != 3 && D_800E5634 != 3 && (pad & 0xC)) {
+                WmSetCamView(2);
+            }
+            if (modelId == 5 && (pad & 0x40)) {
+                pad &= ~0xF000;
+            }
+            if (WmIsPcEntityModelInMask(0x2000) && D_800E5648 == 2 && D_800E5634 != 2 && (pad & 0x20)) {
+                pad &= ~0x4000;
+            }
+            if (func_800A9240()) {
+                speed = D_8011650C * 60;
+            } else {
+                switch (modelId) {
+                case 3:
+                    speed = D_8011650C * 120;
+                    break;
+                case 5:
+                    speed = D_8011650C * 60;
+                    break;
+                case 6:
+                    speed = D_8011650C * 45;
+                    break;
+                default:
+                    speed = D_8011650C * 30;
+                    break;
+                }
+            }
+            if ((((pad & 1) && !(D_800C84C8 & 1)) || ((pad & 2) && !(D_800C84C8 & 2))) && D_800E5648 != 3 &&
+                D_800E563C == 0 && D_800E5634 != 2 && D_800E5634 != 3) {
+                WmSetCamView((D_800E5648 == 0) * 2);
+                D_800E564C = D_800E5648 == 0 ? 120 : 160;
+            }
+            if (WmIsPcEntityModelInMask(0x2000) && D_800E5648 == 2 && D_800E5634 != 2 && (pad & 0x20)) {
+                pad |= 0x1000;
+            }
+            D_800C84CC = -1;
+            if (pad & 0x8000) {
+                dx = -speed;
+                D_800C84CC = -0x400;
+            }
+            if (pad & 0x2000) {
+                dx = speed;
+                D_800C84CC = 0x400;
+            }
+            if (pad & 0x1000) {
+                if (D_800C84CC == -1) {
+                    dz = -speed;
+                    D_800C84CC = 0x800;
+                } else {
+                    dz = -(speed * 3) >> 2;
+                    D_800C84CC += D_800C84CC >> 1;
+                    dx = dx * 3 >> 2;
+                }
+            }
+            if (pad & 0x4000) {
+                if (D_800C84CC == -1) {
+                    dz = speed;
+                    D_800C84CC = 0;
+                } else {
+                    dz = speed * 3 >> 2;
+                    D_800C84CC -= D_800C84CC >> 1;
+                    dx = dx * 3 >> 2;
+                }
+            }
+            flying = 0;
+            if (D_800E5648 == 2 || D_800E5648 == 3 || D_800E5634 == 3) {
+                flying = D_800E5648 == 3 && (pad & 0x80);
+                if (D_800E5634 == 3) {
+                    D_800E5608 += WmSnowUpdate(pad & 0xF000, (pad & 0x20) && !(D_800C84C8 & 0x20));
+                } else if (!flying) {
+                    shoulder = (pad & 4) != 0;
+                    n = (D_800E5648 == 2 && D_800E5634 != 2 && (pad & 0x4000)) ? pad >> 13 : pad >> 15;
+                    n &= 1;
+                    n += shoulder;
+                    if (n) {
+                        decrease = (D_8011650C << 3) * n;
+                        shift = D_800E5634 == 2 && !(pad & 4);
+                        if (pad & 0x5000) {
+                            D_800E5608 -= decrease >> shift;
+                        } else {
+                            D_800E5608 -= (decrease * 2) >> shift;
+                        }
+                    }
+                    shoulder = (pad & 8) != 0;
+                    n = (D_800E5648 == 2 && D_800E5634 != 2 && (pad & 0x4000)) ? pad >> 15 : pad >> 13;
+                    n &= 1;
+                    n += shoulder;
+                    if (n) {
+                        increase = (D_8011650C << 3) * n;
+                        shift = D_800E5634 == 2 && !(pad & 8);
+                        if (pad & 0x5000) {
+                            D_800E5608 += increase >> shift;
+                        } else {
+                            D_800E5608 += (increase * 2) >> shift;
+                        }
+                    }
+                }
+                if (D_800E5608 < 0) {
+                    D_800E5608 += 0x1000;
+                } else if (D_800E5608 >= 0x1000) {
+                    D_800E5608 -= 0x1000;
+                }
+                turn = 0;
+                if (pad & 0x8000) {
+                    turn = 0x80;
+                } else if (pad & 0x2000) {
+                    turn = -0x80;
+                }
+                if (D_800E5648 == 3 || D_800E5634 == 2) {
+                    // NOLINTBEGIN(readability-avoid-nested-conditional-operator): only the nested ternary matches
+                    swing = (flying ? (pad & 0xF000) : (pad & 0x20)) ? speed : 0;
+                    // NOLINTEND(readability-avoid-nested-conditional-operator)
+                    D_800C84D0 = D_800E5634 == 2 ? swing : (u32)(D_800C84D0 * 3 + swing) >> 2;
+                    if (flying) {
+                        if (pad & 0x8000) {
+                            dx = -D_800C84D0;
+                        } else if (pad & 0x2000) {
+                            dx = D_800C84D0;
+                        } else {
+                            dx = 0;
+                        }
+                        if (pad & 0x1000) {
+                            dz = -D_800C84D0;
+                        } else if (pad & 0x4000) {
+                            dz = D_800C84D0;
+                        } else {
+                            dz = 0;
+                        }
+                    } else {
+                        dx = 0;
+                        dz = -D_800C84D0;
+                    }
+                    if (!(pad & 0x20)) {
+                        turn = 0;
+                    }
+                } else if (D_800C84CC != -1) {
+                    WmSetActiveEntityDirection(D_800C84CC - D_800E5608);
+                }
+                move.vy = 0;
+                rot.vx = rot.vz = 0;
+                move.vx = dx;
+                move.vz = dz;
+                rot.vy = -D_800E5608;
+                RotMatrix(&rot, &m);
+                pos.vx = pos.vy = pos.vz = 0;
+                TransMatrix(&m, &pos);
+                SetRotMatrix(&m);
+                SetTransMatrix(&m);
+                RotTrans(&move, &out, &flag);
+                dx = out.vx;
+                dz = out.vz;
+                climb = 0;
+                if (D_800E5648 == 3 && !flying) {
+                    WmGetPosFromPcEntity(&pos);
+                    if (((pad & 0x1000) && pos.vy > 500 && D_800E55F8 != 0 && WmGetPcEntityTerrainId() != 27) ||
+                        pos.vy > D_800E5640) {
+                        climb = 10;
+                        WmAddToActiveEntityY(-(D_8011650C * 50));
+                    } else if ((pad & 0x4000) && pos.vy < D_800E5640 - D_8011650C * 50) {
+                        WmAddToActiveEntityY(D_8011650C * 50);
+                        climb = -10;
+                    }
+                }
+                if (D_800E5634 == 2) {
+                    WmGetPosFromPcEntity(&pos);
+                    if ((pad & 0x1000) && pos.vy > -5000 && D_800E55F8 != 0) {
+                        climb = 10;
+                        WmAddToActiveEntityY(-(D_8011650C * 30));
+                    }
+                    if ((pad & 0x4000) && pos.vy < -3000) {
+                        climb = -10;
+                        WmAddToActiveEntityY(D_8011650C * 30);
+                    }
+                }
+                if (D_800E5648 == 3) {
+                    banking = (func_800A984C() && ABS(D_800E5654) >= 16) || turn != 0;
+                    // The two locals of the turn steps change roles here: shift holds the doubled flag and
+                    // step the smoothing shift (the register allocation of the target shows it).
+                    shift = banking * 2;
+                    if (D_8011650C == 1) {
+                        step = (shift | 1) + 3;
+                    } else {
+                        step = shift + 3;
+                    }
+                    D_800C84C4 = (D_800C84C4 * 3 + climb) >> 2;
+                    D_800E5654 = (((1 << step) - 1) * D_800E5654 + turn + (1 << (step - 1))) >> step;
+                    func_800AA8D8(D_800C84C4 + 4, D_800E5654 << 2, -D_800E5654 << 1);
+                }
+                if (turn == 0 && ABS(D_800E5654) < 5) {
+                    D_800E5654 = 0;
+                }
+                if (D_800E5634 != 3) {
+                    if (D_800C84CC != -1) {
+                        D_800C84CC += 0x800;
+                        if (D_800C84CC > 0x800) {
+                            D_800C84CC -= 0x1000;
+                        }
+                        if (!(pad & 0x4000)) {
+                            D_800C84CC >>= 1;
+                        }
+                        D_800E5668 = D_800C84CC;
+                    } else {
+                        D_800C84CC = D_800E5668;
+                    }
+                    dir = 0x800 - D_800E5608;
+                    if (D_800E5648 == 2 && D_800E5634 != 2) {
+                        dir += D_800C84CC;
+                    }
+                    WmSetActiveEntityDirection(dir);
+                }
+            } else {
+                D_800E5654 >>= 1;
+                if (D_800C84CC != -1) {
+                    WmSetActiveEntityDirection(D_800C84CC);
+                }
+            }
+            if (modelId == 6) {
+                if (pad & 0xF000) {
+                    if (!(D_800C84C8 & 0xF000)) {
+                        func_800B65A4(8, 0x20);
+                    }
+                } else if (D_800C84C8 & 0xF000) {
+                    func_800B65A4(8, 0);
+                }
+            }
+            if (WmIsPcEntityModelInMask(0x2000) && (pad & 0x40) && !(D_800C84C8 & 0x40)) {
+                if (D_800E5634 == 2 && WmGetPcEntityTerrainId() == 3) {
+                    WmSubmarineFloatToPlanet();
+                } else if (WmGetPcEntityTerrainId() == 3) {
+                    WmSubmarineSubmergeUnderwater();
+                }
+            }
+            if (((pad & 0x800) && !(D_800C84C8 & 0x800)) || ((pad & 0x100) && !(D_800C84C8 & 0x100))) {
+                if (D_800E5634 == 0) {
+                    WmSetCamMode((WmGetCamMode() + 1) % 3);
+                } else {
+                    WmSetCamMode((WmGetCamMode() == 0) * 2);
+                }
+            }
+            if ((pad & 0x10) && !(D_800C84C8 & 0x10) && D_800E566C == 1) {
+                if (modelId == 3) {
+                    func_800ABA18(6);
+                } else if (WmIsPcEntityModelInMask(0x47) && WmGetPcEntityTerrainId() != 14) {
+                    WmSetFadeOut(0x10, 1);
+                    func_800A2108(0, 1);
+                    D_800E566C = 2;
+                }
+            }
+            if (pad & 0xA00C) {
+                func_800ADFC0();
+            }
+            D_800C84C8 = pad;
+            if (WmGetPcEntityTerrainId() == 14) {
+                func_800B37E0(&dx, &dz);
+            }
+            if (modelId == 5) {
+                ToggleAmbientSound((dx | dz) ? 0x1ED : -0x1ED);
+            }
+            WmMoveActiveEntity(dx, dz);
+            func_800AA640();
+        }
+    }
+    if (!D_800E55FC && WmGetPcEntityTerrainId() == 14) {
+        func_800B37E0(&dx, &dz);
+        WmMoveActiveEntity(dx, dz);
+        func_800AA640();
+    }
+    if (D_800E5648 != 3) {
+        D_800E55F0 = (D_800E55F0 * 3 + D_800E564C) >> 2;
+    }
+    if (D_800E560C < D_800E5608 - 0x800) {
+        D_800E560C += 0x1000;
+    } else if (D_800E560C > D_800E5608 + 0x800) {
+        D_800E560C -= 0x1000;
+    }
+    if (D_8011650C == 1) {
+        D_800E560C = (D_800E560C * 31 + D_800E5608) >> 5;
+    } else {
+        D_800E560C = (D_800E560C * 15 + D_800E5608) >> 4;
+    }
+}
 
 void func_800A31C0(s16 arg0) { D_800E5668 = arg0 - 0x800 + D_800E5608; }
 
@@ -761,7 +1356,39 @@ void WmUpdateWorldState(void) {
     }
 }
 
-INCLUDE_ASM("asm/us/world/nonmatchings/world", func_800A3C74);
+extern s32 D_800C84D8;
+extern s32 D_800C84DC;
+extern s32 D_800C84E0;
+extern s32 D_800C84E4;
+extern s32 D_800C84E8;
+extern s32 D_800C84EC;
+
+void func_800A3C74(void) {
+    if (D_800E566C == 1 && D_800E5634 != 2) {
+        D_800C84E4 = (D_800C84E4 * 7 + (D_800BD13C << 8)) >> 3;
+        D_800C84D8 = D_800C84E4 > 128;
+        D_800C84EC = D_800C84D8 ? D_800C84EC + 1 : 0;
+        if (D_800C84E0 != D_800C84D8) {
+            D_800C84DC = 0;
+            D_800C84E8 = 15;
+        }
+        if (func_800A9878() || D_800C84EC >= 15) {
+            if (D_800C84E8-- < 0) {
+                D_800C84DC = 1;
+            }
+        }
+        if (D_800C84DC) {
+            if (D_800C84D8) {
+                if (D_800E5664 >= -349) {
+                    D_800E5664 -= 5;
+                }
+            } else if (D_800E5664 < 0) {
+                D_800E5664 += 5;
+            }
+        }
+        D_800C84E0 = D_800C84D8;
+    }
+}
 
 static void WmSubmarineFloatToPlanet(void) {
     D_800E566C = 5;
@@ -966,6 +1593,10 @@ s32 WORLD_Main(s32* arg0, s32* arg1, s32* arg2, s32 arg3) {
     s32 var_v0_2;
     s32 var_v1;
 
+#ifdef PLATFORM_PSYZ
+    NativeWorldInit();
+    NativeDriveWorldVehicle(arg0, arg1);
+#endif
     D_800E566C = 0;
     D_800E567C = arg3;
     D_800E566C = 0;
@@ -1024,6 +1655,12 @@ s32 WORLD_Main(s32* arg0, s32* arg1, s32* arg2, s32 arg3) {
         D_800E5640 = WmGetModelIdFromPcEntity() == 3 ? 0xFA0 : 0x7D0;
         if (*arg0 == 1 || *arg0 == 2 || D_800E566C == 6 || D_800E566C == 7) {
             func_800B76A8();
+#ifdef PLATFORM_PSYZ
+            NativeDriveWorldVehicleCheck(WmGetModelIdFromPcEntity(), D_800E5634);
+            if (D_800E566C == 6 || D_800E566C == 7) {
+                INFOF("world: submarine entered map %d", D_800E5634);
+            }
+#endif
             if (D_800E566C == 6 || D_800E566C == 7) {
                 func_800A886C(0xBB8);
             }
@@ -1323,6 +1960,8 @@ static WorldListNode* AllocRegionNode(void) {
     return node;
 }
 
+void WmStartLoadingMapFileBlock(WorldListNode* node);
+
 static void FreeListNode(WorldListNode* arg0, WorldListNode* arg1) {
     WorldListNode* tmp;
 
@@ -1395,7 +2034,73 @@ static void WmLoadClosestMapFileBlock(s16 arg0, s16 arg1) {
     FreeListNode(best, bestPrev);
 }
 
-INCLUDE_ASM("asm/us/world/nonmatchings/world", WmStartLoadingMapFileBlock);
+static void WmMapLoadFinishedCallback(void);
+
+void WmStartLoadingMapFileBlock(WorldListNode* node) {
+    s32 wmId;
+    s32 block;
+    s32 x;
+    s32 z;
+
+    wmId = WmGetWmId();
+    if (wmId == 0) {
+        // Blocks that change with the story progress have a second version after the 63 plain ones.
+        // NOLINTBEGIN(readability-avoid-nested-conditional-operator): only the nested ternary matches
+        D_800E581C =
+            D_800E5824 >= 1 && node->unk4 == 0x32   ? 0x3F
+            : D_800E5824 >= 2 && node->unk4 == 0x29 ? 0x40
+            : D_800E5824 >= 2 && node->unk4 == 0x2A ? 0x41
+            : D_800E5824 >= 3 && node->unk4 == 0x3C ? 0x42
+            : D_800E5824 >= 4 && node->unk4 == 0x2F ? 0x43
+            : D_800E5824 >= 4 && node->unk4 == 0x30
+                ? 0x44
+                : node->unk4;
+        // NOLINTEND(readability-avoid-nested-conditional-operator)
+    } else {
+        D_800E581C = node->unk4;
+    }
+    block = D_800E581C;
+    if (wmId == 2) {
+        x = D_800E581C / 9 - 2;
+        if (x < 0) {
+            x += 4;
+        } else if (x >= 4) {
+            x -= 4;
+        }
+        z = D_800E581C % 9 - 3;
+        if (z < 0) {
+            z += 3;
+        } else if (z >= 3) {
+            z -= 3;
+        }
+        block = x * 3 + z;
+    } else if (wmId == 3) {
+        x = D_800E581C / 9;
+        if (x >= 3) {
+            x -= 7;
+        }
+        if (x < 0) {
+            x += 2;
+        } else if (x >= 2) {
+            x -= 2;
+        }
+        z = D_800E581C % 9;
+        if (z >= 4) {
+            z -= 9;
+        }
+        if (z < 0) {
+            z += 2;
+        } else if (z >= 2) {
+            z -= 2;
+        }
+        block = x * 2 + z;
+    }
+    SystemLoadFileBySector(D_800C74E4[wmId][0] + block * 23, 0xB800, (u_long*)(node->unk6 * 0xB800 + D_800E5714),
+                           WmMapLoadFinishedCallback);
+    SystemCdromReadChain();
+    D_800E5814 = D_8011650C * 5;
+    D_800E5820 = node->unk6;
+}
 
 static void UpdateRegionLoad(void) {
     WorldListNode* node;
@@ -1510,7 +2215,28 @@ static s32 IsRegionLoading(s16 arg0) {
     return node != NULL;
 }
 
-INCLUDE_ASM("asm/us/world/nonmatchings/world", func_800A5AD8);
+void func_800A5AD8(WorldChunkHeader* chunk) {
+    WorldChunkNode* node;
+    WorldChunkNode* next;
+
+    for (node = D_800E5A2C; node != NULL; node = node->next) {
+        // Compare both 16-bit chunk coordinates as one word.
+        if (*(s32*)&node->chunk->x == *(s32*)&chunk->x) {
+            break;
+        }
+    }
+    if (node == NULL) {
+        if (D_800E5A30 == NULL) {
+            func_800A0B40(0x16);
+        }
+        node = D_800E5A30;
+        next = node->next;
+        node->next = D_800E5A2C;
+        D_800E5A2C = node;
+        node->chunk = chunk;
+        D_800E5A30 = next;
+    }
+}
 
 static void RegisterChunksForNode(WorldListNode* arg0) {
     WorldChunkHeader* c;
@@ -1592,7 +2318,59 @@ static void WmLoadChunkGeometry(WorldChunkHeader* chunk, WorldListNode* node) {
     chunk->norms = (SVECTOR*)((u_long)chunk->verts + (*(s16*)(buf + 2) * 8));
 }
 
-INCLUDE_ASM("asm/us/world/nonmatchings/world", func_800A5E28);
+void func_800A5E28(void) {
+    WorldChunkNode* pending;
+    WorldChunkNode* node;
+    WorldChunkNode* next;
+    WorldListNode* region;
+    WorldChunkHeader* chunk;
+    WorldChunkHeader* previous;
+    s32 blockId;
+    s32 busy;
+
+    node = D_800E5A2C;
+    if (node != NULL) {
+        do {
+            pending = node;
+            if (node->chunk == NULL) {
+                func_800A0B40(12);
+            }
+            blockId = (node->chunk->z >> 2) * 9 + (node->chunk->x >> 2);
+            for (region = D_800E5764; region != NULL; region = region->next) {
+                if (region->unk4 == blockId) {
+                    break;
+                }
+            }
+            if (region != NULL) {
+                previous = NULL;
+                WmLoadChunkGeometry(pending->chunk, region);
+                for (chunk = D_80109D40; chunk != NULL; chunk = chunk->next) {
+                    if (chunk == pending->chunk) {
+                        break;
+                    }
+                    previous = chunk;
+                }
+                if (chunk == NULL) {
+                    func_800A0B40(23);
+                }
+                if (previous != NULL) {
+                    previous->next = chunk->next;
+                } else {
+                    D_80109D40 = chunk->next;
+                }
+                chunk->next = D_80109D3C;
+                next = pending->next;
+                D_80109D3C = chunk;
+                pending->next = D_800E5A30;
+                D_800E5A30 = pending;
+                D_800E5A2C = next;
+            }
+            node = D_800E5A2C;
+            busy = D_800E5A34;
+        } while (node != NULL && busy == 0);
+    }
+    D_800E5A34 = 1;
+}
 
 static s32 ExpireChunks(void) {
     WorldChunkHeader* chunk;
@@ -1664,9 +2442,74 @@ static void InitChunkPool(void) {
     D_80109D3C = 0;
 }
 
-INCLUDE_ASM("asm/us/world/nonmatchings/world", func_800A6168);
+static const s32 D_800A01D8[];
+static const s32 D_800A01E0[];
+static const s32 D_800A01E8[];
 
-INCLUDE_ASM("asm/us/world/nonmatchings/world", func_800A63FC);
+void func_800A6168(VECTOR* pos, s32 angle, s32 visible[5][5]) {
+    MATRIX matrix;
+    SVECTOR forward;
+    SVECTOR rot;
+    VECTOR center;
+    VECTOR toChunk;
+    VECTOR crossLeft;
+    VECTOR crossRight;
+    VECTOR left;
+    VECTOR right;
+    VECTOR trans;
+    s32 flags;
+    s32 inverseAngle;
+    s16 x;
+    s16 z;
+
+    forward = *(SVECTOR*)D_800A01D8;
+    rot = *(SVECTOR*)D_800A01E0;
+    trans = *(VECTOR*)D_800A01E8;
+    TransMatrix(&matrix, &trans);
+    SetTransMatrix(&matrix);
+    inverseAngle = -angle;
+    rot.vy = inverseAngle + 0x380;
+    RotMatrix(&rot, &matrix);
+    SetRotMatrix(&matrix);
+    RotTrans(&forward, &left, &flags);
+    rot.vy = inverseAngle - 0x380;
+    RotMatrix(&rot, &matrix);
+    SetRotMatrix(&matrix);
+    RotTrans(&forward, &right, &flags);
+    center.vx = (pos->vx & 0x1FFF) - 0x1000;
+    center.vy = 0;
+    center.vz = (pos->vz & 0x1FFF) - 0x1000;
+    toChunk.vy = 0;
+    for (z = -2; z < 3; z++) {
+        for (x = -2; x < 3; x++) {
+            if ((x < 0 ? -x : x) < 2 && (z < 0 ? -z : z) < 2) {
+                visible[z + 2][x + 2] = 1;
+            } else {
+                toChunk.vx = (x << 13) - center.vx;
+                toChunk.vz = (z << 13) - center.vz;
+                OuterProduct12(&left, &toChunk, &crossLeft);
+                OuterProduct12(&right, &toChunk, &crossRight);
+                visible[z + 2][x + 2] = crossLeft.vy < 0 && crossRight.vy > 0;
+            }
+        }
+    }
+}
+
+s32 func_800A63FC(WorldChunkHeader* chunk, s16 chunkX, s16 chunkZ, s16* x, s16* z) {
+    *x = (u16)chunk->x - chunkX;
+    if (*x > 18) {
+        *x -= 36;
+    } else if (*x < -18) {
+        *x += 36;
+    }
+    *z = (u16)chunk->z - chunkZ;
+    if (*z > 14) {
+        *z -= 28;
+    } else if (*z < -14) {
+        *z += 28;
+    }
+    return ABS(*x) < 3 && ABS(*z) < 3;
+}
 
 void WmRequestVisibleChunks(VECTOR* pos, s16 angle) {
     s32 visible[5][5];
@@ -1848,7 +2691,80 @@ static void func_800A6C00(SVECTOR* arg0) {
     }
 }
 
-INCLUDE_ASM("asm/us/world/nonmatchings/world", func_800A6C3C);
+static s32 func_800A9240(void);
+static WorldStoredTriangle* func_800A9134(void);
+
+// Resolves the pending positions (unk24 == 1) that lie in this chunk: 2 when a triangle is found, 3 when not.
+// Returns the first pending position of another chunk. The table has eight groups of five positions.
+WorldMapPos* func_800A6C3C(WorldChunkHeader* chunk, WorldMapPos (*table)[5], s16 x, s16 z) {
+    VECTOR pos;
+    WorldMapPos* result;
+    WorldMapPos* entry;
+    s32 modelType;
+    WorldStoredTriangle* stored;
+    s32 i;
+    s32 done;
+
+    result = NULL;
+    WmGetPosFromPcEntity(&pos);
+    stored = func_800A9134();
+    modelType = WmGetModelIdFromActiveEntity();
+    i = 0;
+    if (func_800BC1AC() == 2 && func_800A9240()) {
+        do {
+            for (entry = table[i]; entry < &table[i][5]; entry++) {
+                if (entry->unk24 == 1) {
+                    if (entry->chunkX == x && entry->chunkZ == z) {
+                        entry->unk18 = (s32)chunk;
+                        entry->unk28 = pos.vy;
+                        if (func_800A19FC(chunk, &entry->offset, stored, &entry->unk28, (WorldTriangle**)&entry->unk1C,
+                                          &entry->unk2A, modelType)) {
+                            if (ABS(entry->unk28 - pos.vy) < 200) {
+                                entry->unk24 = 2;
+                            } else {
+                                entry->unk24 = 3;
+                            }
+                        } else {
+                            entry->unk24 = 3;
+                        }
+                    } else if (result == NULL) {
+                        result = entry;
+                    }
+                }
+            }
+            done = table[i][0].unk24 == 2 && table[i][1].unk24 == 2 && table[i][2].unk24 == 2 &&
+                   table[i][3].unk24 == 2 && table[i][4].unk24 == 2;
+            if (i == 0 && done) {
+                break;
+            }
+        } while (++i < 8);
+    } else {
+        do {
+            for (entry = table[i]; entry < &table[i][5]; entry++) {
+                if (entry->unk24 == 1) {
+                    if (entry->chunkX == x && entry->chunkZ == z) {
+                        entry->unk18 = (s32)chunk;
+                        entry->unk28 = pos.vy;
+                        if (func_800A19FC(chunk, &entry->offset, stored, &entry->unk28, (WorldTriangle**)&entry->unk1C,
+                                          &entry->unk2A, modelType)) {
+                            entry->unk24 = 2;
+                        } else {
+                            entry->unk24 = 3;
+                        }
+                    } else if (result == NULL) {
+                        result = entry;
+                    }
+                }
+            }
+            done = table[i][0].unk24 == 2 && table[i][1].unk24 == 2 && table[i][2].unk24 == 2 &&
+                   table[i][3].unk24 == 2 && table[i][4].unk24 == 2;
+            if (i == 0 && done) {
+                break;
+            }
+        } while (++i < 8);
+    }
+    return result;
+}
 
 void WmSetMapPosAndNeighbors(WorldMapPos* out, SVECTOR* dir, SVECTOR* rot, s32 dist) {
     MATRIX m;
@@ -1900,7 +2816,299 @@ void WmSetMapPosAndNeighbors(WorldMapPos* out, SVECTOR* dir, SVECTOR* rot, s32 d
     out[4].rotY = rot->vy;
 }
 
-INCLUDE_ASM("asm/us/world/nonmatchings/world", func_800A71E8);
+extern VECTOR D_800E56FC;
+extern s32 D_800E570C;
+extern s32 D_800E5710;
+extern WorldTriangle* D_800BD140;
+
+// Fills two half-tables of eight rows of map positions (D_800E570C picks the current half) and visits the chunks
+// they fall in breadth first, moving each chunk from D_80109D3C to a new list and drawing it. The first row of the
+// current half whose five entries all have unk24 == 2 gives D_800E56FC; after eight frames the other half is tried
+// and the halves swap. Then the other visible chunks are drawn and the new list goes back to the head of D_80109D3C.
+void func_800A71E8(VECTOR* prev, VECTOR* pos, VECTOR* next, s16 angle) {
+    WorldMapPos table[2][8][5];
+    WorldMapPos* queue[10];
+    SVECTOR delta;
+    SVECTOR rot;
+    SVECTOR trans;
+    SVECTOR offset;
+    SVECTOR centerOffset;
+    VECTOR center;
+    MATRIX m;
+    s32 visible[5][5];
+    s16 chunkX;
+    s16 chunkZ;
+    s16 cx;
+    s16 cz;
+    s16 x;
+    s16 z;
+    WorldMapPos(*row)[5];
+    WorldMapPos* entry;
+    WorldMapPos* found;
+    WorldMapPos** p;
+    WorldMapPos** q;
+    WorldMapPos** end;
+    WorldChunkHeader* node;
+    WorldChunkHeader* last;
+    WorldChunkHeader* head;
+    WorldChunkHeader* tail;
+    VECTOR* landed;
+    s32 d;
+    s32 shift;
+    s32 step;
+
+    landed = NULL;
+    head = NULL;
+    tail = NULL;
+    delta.vy = 0;
+    D_80109D58 = 0;
+    d = next->vx - prev->vx;
+    if (d < -0x24000) {
+        d += 0x48000;
+    } else if (d > 0x23FFF) {
+        d -= 0x48000;
+    }
+    delta.vx = d;
+    d = next->vz - prev->vz;
+    if (d < -0x1C000) {
+        d += 0x38000;
+    } else if (d > 0x1BFFF) {
+        d -= 0x38000;
+    }
+    delta.vz = d;
+    TransMatrix(&m, prev);
+    rot.vx = rot.vz = 0;
+    WmExtractLoopCoordsTopBottomParts(pos, &offset, &chunkX, &chunkZ);
+    func_800A6994(pos, 0);
+    func_800A6B8C(&center);
+    WmExtractLoopCoordsTopBottomParts(&center, &centerOffset, &cx, &cz);
+    if (cx - chunkX > 18) {
+        cx -= 36;
+    } else if (cx - chunkX < -18) {
+        cx += 36;
+    }
+    if (cz - chunkZ > 14) {
+        cz -= 28;
+    } else if (cz - chunkZ < -14) {
+        cz += 28;
+    }
+    if (cx > chunkX) {
+        centerOffset.vx += 0x2000;
+    } else if (cx < chunkX) {
+        centerOffset.vx -= 0x2000;
+    }
+    if (cz > chunkZ) {
+        centerOffset.vz += 0x2000;
+    } else if (cz < chunkZ) {
+        centerOffset.vz -= 0x2000;
+    }
+    rot.vy = 0;
+    SetTransMatrix(&m);
+    d = 200;
+    if (WmGetModelIdFromPcEntity() == 5) {
+        d = 350;
+    }
+    shift = 0;
+    if (D_80109D64 == 1 || D_80109D6C != 0) {
+        shift = 1;
+    }
+    step = (0x500 << shift) >> 3;
+    for (row = table[0]; row < table[1]; row++) {
+        WmSetMapPosAndNeighbors(*row, &delta, &rot, d);
+        rot.vy += step;
+    }
+    rot.vy = 0;
+    for (row = table[1]; row < table[2]; row++) {
+        WmSetMapPosAndNeighbors(*row, &delta, &rot, d);
+        rot.vy -= step;
+    }
+    queue[0] = table[0][0];
+    end = &queue[1];
+    for (p = queue; p < end;) {
+        cx = (*p)->chunkX;
+        cz = (*p)->chunkZ;
+        last = NULL;
+        if (p == queue) {
+            func_800AA6A4();
+        }
+        p++;
+        for (node = D_80109D3C; node != NULL; node = node->next) {
+            if (node->x == cx && node->z == cz) {
+                break;
+            }
+            last = node;
+        }
+        if (node == NULL) {
+            func_800AA2B8();
+            goto done;
+        }
+        if (last != NULL) {
+            last->next = node->next;
+        } else {
+            D_80109D3C = node->next;
+        }
+        node->next = NULL;
+        if (head == NULL) {
+            tail = head = node;
+        }
+        if (tail == NULL) {
+            func_800A0B40(0x11);
+        }
+        tail->next = node;
+        tail = node;
+        func_800A63FC(tail, chunkX, chunkZ, &x, &z);
+        trans.vx = (x << 13) - centerOffset.vx;
+        trans.vy = -centerOffset.vy;
+        trans.vz = (z << 13) - centerOffset.vz;
+        WmSetTranslationVectorInScreenSpace(&trans);
+        func_800BCA78(tail->verts, func_800A32F4());
+        ReadRotMatrix(&m);
+        if (p == &queue[1]) {
+            func_800B3418(chunkX, chunkZ);
+        }
+        entry = func_800A6C3C(tail, table[D_800E570C], cx, cz);
+        if (entry != NULL) {
+            for (q = p; q < end; q++) {
+                if (*(s32*)&(*q)->chunkX == *(s32*)&entry->chunkX) {
+                    break;
+                }
+            }
+            if (q >= end) {
+                if (end < &queue[10]) {
+                    *end++ = entry;
+                } else {
+                    func_800A0B40(0x14);
+                }
+            }
+        }
+        entry = func_800A6C3C(node, table[D_800E570C ? 0 : 1], cx, cz);
+        if (entry != NULL) {
+            for (q = p; q < end; q++) {
+                if (*(s32*)&(*q)->chunkX == *(s32*)&entry->chunkX) {
+                    break;
+                }
+            }
+            if (q >= end) {
+                if (end < &queue[10]) {
+                    *end++ = entry;
+                } else {
+                    func_800A0B40(0x15);
+                }
+            }
+        }
+        for (row = table[0]; row < table[2]; row++) {
+            for (entry = *row; entry < *row + 5; entry++) {
+                if (entry->chunkX == cx && entry->chunkZ == cz && entry->unk24 == 1) {
+                    entry->unk24 = 4;
+                }
+            }
+        }
+        SetRotMatrix(&m);
+        func_800AA6D0(node);
+        WmSetTranslationVectorInScreenSpace(&trans);
+        func_800BCB2C();
+        func_800BCBE8(node->tris, &node->tris[node->numTris], node->norms, AllocPrims(node->numTris));
+    }
+    for (row = table[D_800E570C]; row < table[D_800E570C] + 8; row++) {
+        if ((*row)[0].unk24 == 2 && (*row)[1].unk24 == 2 && (*row)[2].unk24 == 2 && (*row)[3].unk24 == 2 &&
+            (*row)[4].unk24 == 2) {
+            break;
+        }
+    }
+    if (row < table[D_800E570C] + 8) {
+        D_800E56FC = (*row)[0].pos;
+        D_800E56FC.vy = (*row)[0].unk28;
+        WmSetPcEntityTerrainData((*row)[0].unk2A);
+        func_800A9E14(&D_800E56FC);
+        landed = &D_800E56FC;
+        if (D_80109D54) {
+            D_80109D54 = 0;
+            SetCurrentTriangle((WorldChunkHeader*)(*row)[0].unk18, (WorldTriangle*)(*row)[0].unk1C);
+        }
+        D_80109D5C = (u8*)(*row)[0].unk18;
+        D_80109D60 = (u8*)(*row)[0].unk1C;
+        D_800BD140 = (WorldTriangle*)(*row)[0].unk1C;
+        BlendActorFacing((*row)[0].rotY);
+    } else if (D_800E5710 >= 8) {
+        for (row = table[D_800E570C ? 0 : 1]; row < table[D_800E570C ? 0 : 1] + 8; row++) {
+            if ((*row)[0].unk24 == 2 && (*row)[1].unk24 == 2 && (*row)[2].unk24 == 2 && (*row)[3].unk24 == 2 &&
+                (*row)[4].unk24 == 2) {
+                break;
+            }
+        }
+        if (row < table[D_800E570C ? 0 : 1] + 8) {
+            D_800E56FC = (*row)[0].pos;
+            D_800E56FC.vy = (*row)[0].unk28;
+            WmSetPcEntityTerrainData((*row)[0].unk2A);
+            func_800A9E14(&D_800E56FC);
+            landed = &D_800E56FC;
+            if (D_80109D54) {
+                D_80109D54 = 0;
+                SetCurrentTriangle((WorldChunkHeader*)(*row)[0].unk18, (WorldTriangle*)(*row)[0].unk1C);
+            }
+            D_80109D5C = (u8*)(*row)[0].unk18;
+            D_80109D60 = (u8*)(*row)[0].unk1C;
+            D_800BD140 = (WorldTriangle*)(*row)[0].unk1C;
+            BlendActorFacing((*row)[0].rotY);
+            D_800E5710 = 0;
+            D_800E570C = D_800E570C == 0;
+        }
+    }
+    D_80109D58 = 1;
+    if (landed != NULL) {
+        if (D_80109D64) {
+            D_80109D64 = 0;
+        }
+    } else if (D_80109D64 == 2) {
+        D_80109D64 = 1;
+    }
+    D_80109D6C -= D_80109D6C > 0;
+done:
+    if (landed == NULL) {
+        func_800AA238();
+        if (WmGetPcEntityTerrainId() == 14) {
+            D_80109D6C = 5;
+        }
+    }
+    D_800E5710++;
+    WmExtractLoopCoordsTopBottomParts(pos, &offset, &cx, &cz);
+    func_800A6168(pos, angle, visible);
+    for (last = NULL, node = D_80109D3C; node != NULL;) {
+        if (func_800A63FC(node, cx, cz, &x, &z) && visible[z + 2][x + 2]) {
+            trans.vx = (x << 13) - centerOffset.vx;
+            trans.vy = -centerOffset.vy;
+            trans.vz = (z << 13) - centerOffset.vz;
+            WmSetTranslationVectorInScreenSpace(&trans);
+            func_800BCA78(node->verts, func_800A32F4());
+            func_800AA6D0(node);
+            WmSetTranslationVectorInScreenSpace(&trans);
+            func_800BCB2C();
+            func_800BCBE8(node->tris, &node->tris[node->numTris], node->norms, AllocPrims(node->numTris));
+            if (last != NULL) {
+                last->next = node->next;
+            } else {
+                D_80109D3C = node->next;
+            }
+            node->next = NULL;
+            if (head == NULL) {
+                tail = head = node;
+            }
+            if (tail == NULL) {
+                func_800A0B40(0x13);
+            }
+            tail->next = node;
+            tail = node;
+            node = last != NULL ? last->next : D_80109D3C;
+        } else {
+            last = node;
+            node = node->next;
+        }
+    }
+    if (head != NULL && tail != NULL) {
+        tail->next = D_80109D3C;
+        D_80109D3C = head;
+    }
+}
 
 static s32 func_800A7E7C(void) { return D_80109D6C; }
 
@@ -2042,7 +3250,66 @@ static s32 IsChunkLoaded(s16 arg0, s16 arg1) {
     return chunk != NULL;
 }
 
-INCLUDE_ASM("asm/us/world/nonmatchings/world", func_800A835C);
+extern u8 D_800C6670[]; // columns of map blocks, for each world map
+extern u8 D_800C6674[]; // rows of map blocks, for each world map
+extern s32 D_800C74A4[][2];
+
+// Loads the four map blocks around the player with one read, and names the block of each of the four buffers.
+void func_800A835C(void) {
+    VECTOR pos;
+    s32 x;
+    s32 z;
+    s32 wmId;
+    s32 block;
+    s32 i;
+    s32 j;
+
+    WmGetPosFromPcEntity(&pos);
+    x = (pos.vx - 0x4000) >> 15;
+    z = (pos.vz - 0x4000) >> 15;
+    wmId = WmGetWmId();
+    if (wmId == 2) {
+        x -= 3;
+        z -= 2;
+    }
+    if (x < 0) {
+        x += D_800C6670[wmId];
+    }
+    if (z < 0) {
+        z += D_800C6674[wmId];
+    }
+    block = D_800C6670[wmId] * z + x;
+    if (wmId == 0) {
+        if (D_800E5824 >= 1 && x >= 4 && x < 6 && z >= 4 && z < 6) {
+            block = (z - 4) * 2 + x + 0x3B;
+        }
+        if (D_800E5824 >= 2 && x >= 4 && x < 7 && z >= 3 && z < 5) {
+            block = (z - 3) * 3 + x + 0x3F;
+        }
+        if (D_800E5824 >= 3 && x >= 5 && x < 7 && z >= 5) {
+            block = z * 2 + x + 0x3A;
+        }
+        if (D_800E5824 >= 4 && x >= 1 && x < 4 && z >= 4 && z < 6) {
+            block = (z - 4) * 3 + x + 0x4C;
+        }
+    }
+    SystemLoadFileBySector(D_800C74A4[wmId][0] + block * 92, 0x2E000, (u_long*)D_800E5714, NULL);
+    while (SystemCdromReadChain() != 0) {
+    }
+    D_800E5760 = &D_800E5718[4];
+    D_800E5764 = &D_800E5718[0];
+    D_800E5718[3].next = NULL;
+    for (i = 0; i < 2; i++) {
+        for (j = 0; j < 2; j++) {
+            // NOLINTBEGIN(readability-avoid-nested-conditional-operator): only the nested ternary matches
+            D_800E5718[i * 2 + j].unk4 =
+                wmId == 2   ? ((z + i) % 4 + 2) * 9 + (x + j) % 3 + 3
+                : wmId == 3 ? ((z + i) & 1) * 9 + ((x + j) & 1)
+                            : ((z + i) % 7) * 9 + (x + j) % 9;
+            // NOLINTEND(readability-avoid-nested-conditional-operator)
+        }
+    }
+}
 
 s32 WmReserveMapBuffer(s16 slot) {
     WorldListNode* node;
@@ -2517,7 +3784,42 @@ static void func_800A94F4(s16 arg0) {
     }
 }
 
-INCLUDE_ASM("asm/us/world/nonmatchings/world", WmMoveActorByDistance);
+void WmMoveActorByDistance(WorldActor* actor, s16 direction) {
+    s16 distance;
+    s16 distanceBelow;
+    s16 distanceAbove;
+    u32 blend;
+
+    if (actor == NULL) {
+        return;
+    }
+    if (direction < 0) {
+        direction += 0x1000;
+    }
+    distance = ABS(actor->unk3C - direction);
+    distanceBelow = ABS(actor->unk3C - direction + 0x1000);
+    distanceAbove = ABS(actor->unk3C - direction - 0x1000);
+    if (distance > distanceBelow) {
+        if (distanceAbove < distanceBelow) {
+            direction += 0x1000;
+        } else {
+            direction -= 0x1000;
+        }
+    } else if (distanceAbove < distance) {
+        direction += 0x1000;
+    }
+    if (D_8011650C == 1) {
+        blend = (u32)(actor->unk3C * 7 + direction) >> 3;
+    } else {
+        blend = (u32)(actor->unk3C * 3 + direction) >> 2;
+    }
+    actor->unk3C = blend;
+    if (actor->unk3C < 0) {
+        actor->unk3C += 0x1000;
+    } else if (actor->unk3C >= 0x1000) {
+        actor->unk3C -= 0x1000;
+    }
+}
 
 static void WmMoveActiveEntityByDistance(s16 arg0) { WmMoveActorByDistance(D_8010AD3C, arg0); }
 
@@ -2693,7 +3995,68 @@ static void WmSetPcEntityPosAndAltPos(VECTOR* arg0) {
     }
 }
 
-INCLUDE_ASM("asm/us/world/nonmatchings/world", func_800A9E14);
+void func_800A9E14(VECTOR* pos) {
+    s32 terrainId;
+    s32 below;
+    s32 delta;
+    s32 movedY;
+    s32 oldY;
+    s32 currentY;
+    s32 previousY;
+    u8 flags;
+
+    terrainId = WmGetPcEntityTerrainId();
+    WmSetActorPos(D_8010AD40, pos);
+    if (terrainId == 1 || terrainId == 25) {
+        D_8010AD60 = 30;
+    } else if (terrainId == 2 || terrainId == 12) {
+        D_8010AD60 = 0;
+    }
+    flags = D_8010AD40->flags1;
+    if (!(flags & 0x80) && D_8010AD60 != 0) {
+        D_8010AD60 -= flags & 1;
+        if (D_8010AD5C != 0) {
+            // The step stops once the actor has reached or passed the stored height.
+            below = D_8010AD40->pos.vy > D_8010AD40->altPos.vy;
+            if (D_8010AD5C > 0 ? (below ^ 1) & 1 : below) {
+                D_8010AD5C = 0;
+                D_8010AD40->pos.vy = D_8010AD40->altPos.vy;
+            } else if (D_8010AD40->flags1 & 1) {
+                movedY = D_8010AD40->pos.vy;
+                oldY = D_8010AD40->altPos.vy;
+                if (oldY < movedY) {
+                    if (D_8010AD5C < movedY - oldY) {
+                        D_8010AD40->pos.vy = oldY + D_8010AD5C;
+                        D_8010AD5C *= 2;
+                    } else {
+                        D_8010AD5C = 0;
+                    }
+                } else if (movedY - oldY < D_8010AD5C) {
+                    D_8010AD40->pos.vy = oldY + D_8010AD5C;
+                    D_8010AD5C *= 2;
+                } else {
+                    D_8010AD5C = 0;
+                }
+            } else {
+                D_8010AD40->pos.vy = D_8010AD40->altPos.vy;
+            }
+        } else {
+            currentY = D_8010AD40->pos.vy;
+            previousY = D_8010AD40->altPos.vy;
+            delta = currentY - previousY;
+            if (delta < -50) {
+                D_8010AD40->pos.vy = previousY;
+                D_8010AD5C = -1;
+            } else if (delta > 50) {
+                D_8010AD40->pos.vy = previousY;
+                D_8010AD5C = 1;
+            }
+        }
+    } else {
+        D_8010AD5C = 0;
+        D_8010AD60 = 0;
+    }
+}
 
 static void WmSetPcEntityY(s32 arg0) {
     if (D_8010AD40) {
@@ -2780,7 +4143,73 @@ static void WmSetActiveEntityAnimId(s8 arg0) {
     }
 }
 
-INCLUDE_ASM("asm/us/world/nonmatchings/world", func_800AA304);
+s32 func_800AA304(WorldActor* actor, WorldActor* other) {
+    s32 dx;
+    s32 dz;
+    s32 absX;
+    s32 absZ;
+    s32 oldAbsX;
+    s32 oldAbsZ;
+    s32 collision;
+    s32 distance;
+    u8 type;
+
+    collision = 0;
+    if (actor != NULL && other != NULL && actor != other && !(actor->flags1 & 0x80) && !(other->flags1 & 0x80) &&
+        actor->actorType < 26) {
+        type = other->actorType;
+        if (type < 26U && (u32)(other->actorType - 21) >= 2 && type != 23) {
+            dx = other->pos.vx - actor->pos.vx;
+            if (dx > 0x24000) {
+                dx -= 0x48000;
+            } else if (dx < -0x24000) {
+                dx += 0x48000;
+            }
+            dz = other->pos.vz - actor->pos.vz;
+            if (dz > 0x1C000) {
+                dz -= 0x38000;
+            } else if (dz < -0x1C000) {
+                dz += 0x38000;
+            }
+            absX = dx < 0 ? -dx : dx;
+            if (absX < 0x400) {
+                absZ = dz < 0 ? -dz : dz;
+                if (absZ < 0x400) {
+                    dx = (dx + 0x400) >> 8;
+                    dz = (dz + 0x400) >> 8;
+                    distance = absX + absZ;
+                    if ((u32)dx < 8 && (u32)dz < 8) {
+                        collision = 0;
+                        if (((D_800C6678[actor->actorType][dz] >> dx) & 1) ||
+                            ((D_800C6678[other->actorType][7 - dz] >> (7 - dx)) & 1)) {
+                            collision = 1;
+                        }
+                        if (collision != 0) {
+                            dx = other->pos.vx - actor->altPos.vx;
+                            if (dx > 0x24000) {
+                                dx -= 0x48000;
+                            } else if (dx < -0x24000) {
+                                dx += 0x48000;
+                            }
+                            dz = other->pos.vz - actor->altPos.vz;
+                            if (dz > 0x1C000) {
+                                dz -= 0x38000;
+                            } else if (dz < -0x1C000) {
+                                dz += 0x38000;
+                            }
+                            oldAbsX = dx < 0 ? -dx : dx;
+                            oldAbsZ = dz < 0 ? -dz : dz;
+                            if (distance >= oldAbsX + oldAbsZ) {
+                                collision = 2;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    return collision;
+}
 
 static WorldActor* FindCollidingActor(WorldActor* arg0) {
     WorldActor* hit;
@@ -2933,7 +4362,187 @@ static s32 WmGetBuggyMoveAnimationId(u8* arg0) {
     return D_80109D70;
 }
 
-INCLUDE_ASM("asm/us/world/nonmatchings/world", func_800AAB18);
+#define WM_MODEL_ANIMS(model) ((FieldModelAnimation*)((model)->modelData + (model)->animationOffset))
+
+// Updates the model of one actor for this frame: picks the animation from the distance moved, places the model
+// (and the model it rides) relative to the camera centre, advances the frame and keeps the shadow offset in the
+// pads of the actor's POLY_FT4. `d` holds the z distance first and the model height later.
+void func_800AAB18(WorldActor* actor) {
+    VECTOR center;
+    SVECTOR rot;
+    VECTOR normal;
+    FieldModelEntry* model;
+    FieldModelEntry* riderModel;
+    POLY_FT4* prim;
+    s32 dist;
+    s32 dx;
+    s32 dz;
+    s32 d;
+    s32 drop;
+    s16 animId;
+    u8 frame;
+
+    if (actor->flags1 & 8) {
+        actor->flags1 &= ~2;
+    }
+    if (!actor || !D_8010AD40 || !(actor->flags1 & 2)) {
+        return;
+    }
+    model = WmGetModelDataByModelId(actor->actorType);
+    if (!model) {
+        actor->flags1 &= ~2;
+        return;
+    }
+    riderModel = NULL;
+    if (actor->riding) {
+        riderModel = WmGetModelDataByModelId(actor->riding->actorType);
+        if (!riderModel) {
+            actor->riding->flags1 &= ~2;
+            return;
+        }
+    }
+    dist = 0;
+    if (actor->animId) {
+        animId = actor->animId < 0 ? 0 : actor->animId;
+    } else {
+        dx = actor->pos.vx - actor->altPos.vx;
+        if (dx <= 0) {
+            dx = actor->altPos.vx - actor->pos.vx;
+        }
+        if (dx > 0x23FFF) {
+            dx = 0x48000 - dx;
+        }
+        d = actor->pos.vz - actor->altPos.vz;
+        if (d <= 0) {
+            d = actor->altPos.vz - actor->pos.vz;
+        }
+        if (d > 0x1BFFF) {
+            d = 0x38000 - d;
+        }
+        dist = dx * dx + d * d;
+        animId = dist >= 100;
+        if (actor->actorType == 6) {
+            actor->unk58 = (actor == D_8010AD40) << 5;
+            animId = dist ? WmGetBuggyMoveAnimationId(&actor->unk53) : 0;
+        } else if (WmIsModelIdInMask(0x2000, actor->actorType)) {
+            if (dist > 0) {
+                actor->unk58 = 0x20;
+            } else {
+                actor->unk58 = 0;
+            }
+        }
+    }
+    model->kawaiType = -1;
+    if (animId >= model->animationCount) {
+        animId = model->animationCount - 1;
+    }
+    if (actor->unk53 >= WM_MODEL_ANIMS(model)[animId].frameCount) {
+        actor->unk53 = actor->flags1 & 0x20 ? WM_MODEL_ANIMS(model)[animId].frameCount - 1 : 0;
+    }
+    dz = 0;
+    dx = 0;
+    rot.vx = rot.vy = rot.vz = 0;
+    drop = 0;
+    if ((actor->flags1 & 0x80) && actor == D_8010AD40) {
+        model->rotationX = D_8010AD44 - 0x40;
+        model->rotationY = 0;
+        model->rotationZ = 0;
+        model->translationX = 0;
+        model->translationY = (actor->pos.vy - D_80116508) / 4;
+        model->translationZ = 0;
+        rot.vy = D_8010AD48 + actor->unk3C + actor->unk3E;
+        rot.vz = D_8010AD4C;
+    } else {
+        func_800A6B8C(&center);
+        dx = actor->pos.vx - center.vx;
+        if (dx < -0x24000) {
+            dx += 0x48000;
+        } else if (dx > 0x23FFF) {
+            dx -= 0x48000;
+        }
+        model->translationX = dx / 4;
+        dz = actor->pos.vz - center.vz;
+        if (dz < -0x1C000) {
+            dz += 0x38000;
+        } else if (dz > 0x1BFFF) {
+            dz -= 0x38000;
+        }
+        model->translationZ = dz / 4;
+        if (actor != D_8010AD40) {
+            drop = WmGetHorizonCurveDrop(dx, dz);
+        }
+        d = actor->pos.vy - D_80116508 + actor->yOffset;
+        model->translationY = (d - drop) / 4;
+        *(u8*)&model->rotationX = 0xC0;
+        model->rotationY = (actor->unk3C + (s16)actor->unk3E) >> 4;
+        model->rotationZ = 0;
+    }
+    if (riderModel) {
+        riderModel->translationX = model->translationX;
+        riderModel->translationY = model->translationY;
+        riderModel->translationZ = model->translationZ;
+        riderModel->rotationX = model->rotationX;
+        riderModel->rotationY = model->rotationY;
+        riderModel->rotationZ = model->rotationZ;
+    }
+    if (actor->actorType == 6) {
+        frame = actor->unk53;
+        if (D_8010AD40->actorType == actor->actorType && (D_8010AD40->flags1 & 1)) {
+            func_800A8898(&normal);
+            D_8010AD54 = (D_8010AD54 * 3 - ((s16 (*)(s32, s32))WmGetRotFromVector)(normal.vz, -normal.vy)) >> 2;
+            D_8010AD58 = (D_8010AD58 * 3 - ((s16 (*)(s32, s32))WmGetRotFromVector)(normal.vx, -normal.vy)) >> 2;
+        }
+        rot.vx = D_8010AD54;
+        rot.vz = D_8010AD58;
+        WmUpdateModelByAnimationFrame(model, actor, animId, frame, &rot);
+    } else {
+        WmUpdateModelByAnimationFrame(model, actor, animId, actor->unk53, &rot);
+    }
+    if (riderModel) {
+        if (actor->actorType == 3) {
+            if (actor->riding) {
+                WmUpdateModelByAnimationFrame(riderModel, NULL, 0, actor->riding->unk53, &rot);
+            }
+        } else {
+            WmUpdateModelByAnimationFrame(riderModel, NULL, animId ? 3 : 2, actor->unk53, &rot);
+        }
+    }
+    func_800B45DC(actor, actor->flags1 & 1);
+    if (actor->unk58 >> 4) {
+        actor->unk53 += (actor->unk59 += D_8011650C) / (actor->unk58 >> 4);
+        actor->unk59 %= actor->unk58 >> 4;
+    }
+    if (actor->actorType == 3) {
+        if (actor->flags1 & 0x80) {
+            actor->unk58 = 0x20;
+        } else if (actor->unk58) {
+            actor->unk58++;
+        }
+        if (dist >= 200 && actor->riding) {
+            if (++actor->riding->unk53 >= WM_MODEL_ANIMS(riderModel)->frameCount) {
+                actor->riding->unk53 = 0;
+            }
+        }
+    } else if (actor->actorType == 5) {
+        if (actor == D_8010AD40) {
+            actor->unk58 = 0x20;
+        } else if (actor->unk58) {
+            actor->unk58++;
+        }
+    }
+    prim = &actor->prims[WmGetCurrRenderBufferId()];
+    rot.vx = rot.vz = 0;
+    if (actor->actorType == 3) {
+        rot.vx = -10;
+        rot.vz = 80;
+    } else if (actor->actorType == 11) {
+        rot.vz = -360;
+    }
+    WmRotateVectorByYAngle(&rot, actor->unk3C + actor->unk3E + func_800A1DC0() * 4);
+    prim->pad1 = dx + rot.vx;
+    actor->unk48 = actor->unk42 - drop;
+    prim->pad2 = dz + rot.vz;
+}
 
 static void func_800AB36C(SVECTOR* arg0) {
     if (arg0 != NULL) {
@@ -3480,8 +5089,452 @@ s32 WmScriptOpcode200Handle(u16 arg0) {
     return var_v0;
 }
 
+static s16 WmGetRotFromEntityToEntity(VECTOR* arg0, VECTOR* arg1);
+static void WmSetActivePointMeshCoords(u32 arg0, u32 arg1);
+static void WmSetActivePointCoordsInMesh(s32 arg0, s32 arg1);
+static void func_800AF304(s32 arg0);
+static void func_800AF2E4(s32 arg0);
+static void func_800B64D8(u32 arg0);
+static void func_800B075C(void);
+static void func_800B77F4(s32 arg0);
+static void func_800BBC4C(void);
+static void func_800B2F94(s32 arg0);
+static void func_800BC1BC(s32 arg0);
+static void func_800B57C0(s32 arg0);
+static void func_800AF0A0(s32 arg0);
+static void WmDialogSetPosAndSizeForId0(SVECTOR* arg0);
+static s32 WmDialogSetWindowWithId0ToClose(void);
+static s32 WmDialogIsWindowWithId0Showing(void);
+static s32 func_800B2FA4(void);
+static s32 func_800B2FD0(void);
+#ifdef PLATFORM_PSYZ
+// The PS1 build calls these with no prototype in scope: the arguments are not
+// narrowed to u8 or s16 at the call.
+static void WmSetActivePointColour(u8 arg0, u8 arg1, u8 arg2);
+static void WmSetActivePointSkyColour(u8 arg0, u8 arg1, u8 arg2);
+static void func_800AF364(u8 arg0, u8 arg1, u8 arg2);
+static void func_800B579C(s32 arg0, u8 arg1, u8 arg2, u8 arg3);
+static void WmDialogSetModeAndPermanencyForId0(s16 arg0, s16 arg1);
+static void WmDialogSetMessageToShowForId0(u8 arg0);
+static void WmDialogSetAskToShowForId0(s32 arg0, s16 arg1, s16 arg2);
+#endif
+
 // script opcode 0x3XX, system ops / misc
-INCLUDE_ASM("asm/us/world/nonmatchings/world", WmScriptOpcode300Handle);
+s32 WmScriptOpcode300Handle(u16 opcode) {
+    SVECTOR vec;
+    SVECTOR rect;
+    VECTOR pos;
+    WorldActor* actor;
+    s32 val;
+    s32 arg1;
+    s32 arg2;
+    s32 speed;
+    s32 low;
+    s32 high;
+
+    if (D_8010AD3C == NULL) {
+        func_800A0B40(0x43);
+    }
+    switch (opcode) {
+    case 0x300: // create entity by model id
+        val = WmScriptPopStack();
+        if (!WmSetActiveEntityWithModelId(val)) {
+            WmInsertInEntityStructList();
+            WmInitActiveEntityStruct(val);
+            func_800AB988(val, 0);
+        }
+        break;
+    case 0x343:
+        WmScriptPushToStoreStack(D_8010AD3C->actorType);
+        actor = D_8010AD3C;
+        WmUnlinkEntityFromAll(actor);
+        val = WmScriptPopStack();
+        if (!WmSetActiveEntityWithModelId(val)) {
+            WmInsertInEntityStructList();
+            WmInitActiveEntityStruct(val);
+        }
+        D_8010AD3C->riding = actor;
+        D_8010AD3C->flags1 |= 2;
+        break;
+    case 0x302:
+        WmSetActiveEntityAsPcEntity();
+        func_800A31C0(D_8010AD40->direction);
+        break;
+    case 0x330:
+        WmSetActiveEntityWithModelId(WmScriptPopStack());
+        break;
+    case 0x346:
+        D_8010AD3C->actorType = WmScriptPopStack();
+        break;
+    case 0x307:
+#ifdef PLATFORM_PSYZ
+        NativeTraceWorldScriptControl(D_8010ADE4->actorType, D_8010ADE4->scriptIdx);
+#endif
+        func_800A2108(WmScriptPopStack(), 3);
+        break;
+    case 0x336:
+        D_8010AD3C->horizontalSpeed = WmScriptPopStack();
+        D_8010AD3C->flags1 |= 0x40;
+        break;
+    case 0x303:
+        D_8010AD3C->horizontalSpeed = WmScriptPopStack();
+        D_8010AD3C->flags1 &= ~0x40;
+        break;
+    case 0x304:
+        D_8010AD3C->facing = D_8010AD3C->direction = (WmScriptPopStack() * 16) & 0xFF0;
+        if (D_8010AD3C == D_8010AD40) {
+            func_800A31C0(D_8010AD3C->direction);
+        }
+        break;
+    case 0x328:
+        D_8010AD3C->facing = (WmScriptPopStack() * 16) & 0xFFF;
+        break;
+    case 0x333:
+        actor = D_8010AD3C;
+        val = WmScriptPopStack() * 16;
+        if (D_8010AD3C != NULL && WmSetActiveEntityWithModelId(WmScriptPopStack())) {
+            actor->direction = WmGetRotFromEntityToEntity(&actor->pos, &D_8010AD3C->pos) + val;
+        }
+        D_8010AD3C = actor;
+        break;
+    case 0x344:
+        val = WmScriptPopStack();
+        if ((u32)val < 3) {
+            D_8010ADF4[val] = D_8010AD3C->pos;
+            D_8010ADF4[val].vy = 0;
+        }
+        break;
+    case 0x345:
+        val = WmScriptPopStack();
+        if ((u32)val < 3) {
+            D_8010AD3C->facing = D_8010AD3C->direction = WmGetRotFromEntityToEntity(&D_8010AD3C->pos, &D_8010ADF4[val]);
+        }
+        break;
+    case 0x308:
+        arg1 = WmScriptPopStack();
+        arg2 = WmScriptPopStack();
+        low = D_8010AD3C->pos.vz & 0x1FFF;
+        D_8010AD3C->pos.vx = (arg2 << 13) | (D_8010AD3C->pos.vx & 0x1FFF);
+        D_8010AD3C->pos.vz = (arg1 << 13) | low;
+        if (D_8010AD3C->pos.vx != D_8010AD3C->altPos.vx || D_8010AD3C->pos.vz != D_8010AD3C->altPos.vz) {
+            D_8010AD3C->flags1 |= 1;
+        }
+        break;
+    case 0x309:
+        arg1 = WmScriptPopStack();
+        arg2 = WmScriptPopStack();
+        high = D_8010AD3C->pos.vz & ~0x1FFF;
+        D_8010AD3C->pos.vx = (arg2 & 0x1FFF) | (D_8010AD3C->pos.vx & ~0x1FFF);
+        D_8010AD3C->pos.vz = (arg1 & 0x1FFF) | high;
+        if (D_8010AD3C->pos.vx != D_8010AD3C->altPos.vx || D_8010AD3C->pos.vz != D_8010AD3C->altPos.vz) {
+            D_8010AD3C->flags1 |= 1;
+        }
+        break;
+    case 0x347:
+        actor = D_8010AD3C;
+        if (actor != NULL && WmSetActiveEntityWithModelId(WmScriptPopStack())) {
+            actor->pos = D_8010AD3C->pos;
+            actor->altPos = D_8010AD3C->altPos;
+            actor->flags1 |= 1;
+        }
+        D_8010AD3C = actor;
+        break;
+    case 0x30E:
+        if (WmScriptPopStack()) {
+            D_8010AD3C->flags1 &= ~0x20;
+        } else {
+            D_8010AD3C->flags1 |= 0x20;
+        }
+        D_8010AD3C->animId = WmScriptPopStack();
+        D_8010AD3C->unk53 = 0;
+        break;
+    case 0x353:
+        WmSetPcEntityPosAndAltPos(&D_8010AE34);
+        break;
+    case 0x30A:
+        D_8010AD3C->verticalSpeed = WmScriptPopStack();
+        break;
+    case 0x30B:
+        D_8010AD3C->yOffset = WmScriptPopStack();
+        break;
+    case 0x33A:
+        D_8010AD3C->unk5F = WmScriptPopStack();
+        D_8010AD3C->flags1 |= 0x80;
+        break;
+    case 0x34F:
+        D_8010AD3C->pos.vy = WmScriptPopStack();
+        D_8010AD3C->flags1 |= 0x80;
+        break;
+    case 0x30D:
+        func_800AA1B8();
+        break;
+    case 0x30C:
+        if (WmIsActiveEntitySeparateFromPcEntity()) {
+            func_800BBD20(1);
+        }
+        break;
+    case 0x31A:
+        WmUnlinkActiveEntityFromAll();
+        break;
+    case 0x338:
+        D_8010AD3C->flags1 &= ~8;
+        break;
+    case 0x339:
+        D_8010AD3C->flags1 |= 8;
+        break;
+    case 0x348:
+        arg1 = WmScriptPopStack();
+        WmSetFadeIn(WmScriptPopStack(), arg1);
+        break;
+    case 0x33B:
+        arg1 = WmScriptPopStack();
+        WmSetFadeOut(WmScriptPopStack(), arg1);
+        break;
+    case 0x310:
+        arg1 = WmScriptPopStack();
+        func_800AF1A8(WmScriptPopStack(), arg1);
+        break;
+    case 0x311:
+        arg1 = WmScriptPopStack();
+        WmSetActivePointMeshCoords(WmScriptPopStack(), arg1);
+        break;
+    case 0x312:
+        arg1 = WmScriptPopStack();
+        WmSetActivePointCoordsInMesh(WmScriptPopStack(), arg1);
+        break;
+    case 0x313:
+        arg2 = WmScriptPopStack();
+        arg1 = WmScriptPopStack();
+        WmSetActivePointColour(WmScriptPopStack(), arg1, arg2);
+        break;
+    case 0x314:
+        func_800AF304(WmScriptPopStack());
+        func_800AF2E4(WmScriptPopStack());
+        break;
+    case 0x315:
+        arg2 = WmScriptPopStack();
+        arg1 = WmScriptPopStack();
+        WmSetActivePointSkyColour(WmScriptPopStack(), arg1, arg2);
+        break;
+    case 0x316:
+        arg2 = WmScriptPopStack();
+        arg1 = WmScriptPopStack();
+        func_800AF364(WmScriptPopStack(), arg1, arg2);
+        break;
+    case 0x31C:
+        func_800A1D54(WmScriptPopStack());
+        break;
+    case 0x31E:
+        WmSetDesiredCamRot(WmScriptPopStack() * 16);
+        break;
+    case 0x32F:
+        WmSetCamRot(WmScriptPopStack() * 16);
+        break;
+    case 0x31F:
+        func_800A4494(WmScriptPopStack());
+        break;
+    case 0x329:
+        func_800A44A4(WmScriptPopStack());
+        break;
+    case 0x32A:
+        func_800A44B4(WmScriptPopStack());
+        break;
+    case 0x352:
+        WmSetShaking(WmScriptPopStack());
+        break;
+    case 0x31D:
+        func_800B64D8(WmScriptPopStack());
+        break;
+    case 0x320:
+        func_800B075C();
+        break;
+    case 0x317:
+        func_800B63E0(1);
+        PlayMusicTrack(4);
+        func_800A3F4C(WmScriptPopStack());
+        break;
+    case 0x355:
+        func_800B77F4(WmScriptPopStack());
+        break;
+    case 0x32B:
+        func_800B7C6C(WmScriptPopStack());
+        break;
+    case 0x318:
+        arg1 = WmScriptPopStack();
+        func_800A3EC8((WmScriptPopStack() << 8) | arg1);
+        break;
+    case 0x33D:
+        WmRequestFieldLoad(WmScriptPopStack());
+        break;
+    case 0x319:
+        WmSetCamViewAndMode(WmScriptPopStack());
+        break;
+    case 0x305:
+        D_8010ADE4->waitFrames = WmScriptPopStack();
+        break;
+    case 0x331:
+        func_800BBC4C();
+        break;
+    case 0x33C:
+        WmSubmarineFloatToPlanet();
+        break;
+    case 0x335:
+        func_800A8D58();
+        break;
+    case 0x354:
+        if (WmScriptPopStack()) {
+            D_8010AD3C->flags1 &= ~0x10;
+        } else {
+            D_8010AD3C->flags1 |= 0x10;
+        }
+        break;
+    case 0x332:
+        D_8010AD3C->flags1 |= 0x10;
+        func_800B2F94(3);
+        break;
+    case 0x337:
+        func_800BC1BC(WmScriptPopStack());
+        break;
+    case 0x34B:
+        val = WmScriptPopStack();
+        func_800A45E4(val);
+        WmApplyModelLightingById(0x13, val);
+        break;
+    case 0x34C:
+        WmApplyModelLightingById(0xD, WmScriptPopStack() + 5);
+        break;
+    case 0x321:
+        if (D_8010AD3C != NULL) {
+            func_800AF1A8(WmScriptPopStack(), -1);
+            WmGetPosFromActiveEntity(&pos);
+            D_8010AD3C->facing = D_8010AD3C->direction = D_8010AD3C->unk3C = func_800AF9A0(&pos);
+            D_8010AD3C->unk3E = 0;
+        }
+        break;
+    case 0x349:
+        WmSetWorldProgress(WmScriptPopStack());
+        break;
+    case 0x34A:
+        func_800B5314(D_8010AD3C, WmScriptPopStack());
+        break;
+    case 0x34D:
+        arg2 = WmScriptPopStack();
+        arg1 = WmScriptPopStack();
+        val = WmScriptPopStack();
+        if (D_8010AD3C != NULL) {
+            func_800B579C(val, D_8010AD3C->actorType, arg1, arg2);
+        }
+        break;
+    case 0x34E:
+        func_800B57C0(WmScriptPopStack());
+        break;
+    case 0x350:
+        func_800AF0A0(WmScriptPopStack());
+        break;
+    case 0x33E:
+        func_800B63E0(1);
+        val = WmScriptPopStack();
+        PlayMusicTrack(val);
+        if (val) {
+            func_800B63E0(0);
+        }
+        break;
+    case 0x351:
+        WmSetMusicVolume(WmScriptPopStack());
+        break;
+    case 0x324:
+        rect.pad = WmScriptPopStack();
+        rect.vz = WmScriptPopStack();
+        rect.vy = WmScriptPopStack();
+        rect.vx = WmScriptPopStack();
+        WmDialogSetPosAndSizeForId0(&rect);
+        break;
+    case 0x32C:
+        arg1 = WmScriptPopStack();
+        WmDialogSetModeAndPermanencyForId0(WmScriptPopStack(), arg1);
+        break;
+    case 0x325:
+        WmDialogSetMessageToShowForId0((s16)WmScriptPopStack());
+        break;
+    case 0x326:
+        arg2 = WmScriptPopStack();
+        arg1 = WmScriptPopStack();
+        WmDialogSetAskToShowForId0((s16)WmScriptPopStack(), (s16)arg1, (s16)arg2);
+        break;
+    case 0x327:
+        if (WmDialogGetAskResult() < 0 && D_8010ADEC == 0) {
+            D_8010AD3C->scriptIdx--;
+            return 1;
+        }
+        break;
+    case 0x32D:
+        if (D_8010ADEC == 0) {
+            val = WmDialogSetWindowWithId0ToClose();
+            D_8010AD3C->scriptIdx -= val;
+            return val;
+        }
+        break;
+    case 0x32E:
+        if (D_8010ADEC == 0) {
+            val = WmDialogIsWindowWithId0Showing();
+            D_8010AD3C->scriptIdx -= val;
+            return val;
+        }
+        break;
+    case 0x334:
+        if (D_8010ADEC == 0) {
+            actor = D_8010AD3C;
+            WmSetActiveEntityWithModelId(D_8010ADE4->scriptCallModel);
+            val = D_8010AD3C->scriptPriority != 0;
+            D_8010AD3C = actor;
+            actor->scriptIdx -= val;
+            return val;
+        }
+        break;
+    case 0x33F:
+        func_800A82DC();
+        break;
+    case 0x341:
+        if (D_8010ADEC == 0) {
+            val = func_800B2FA4() == 0;
+            D_8010ADE4->scriptIdx -= val;
+            return val;
+        }
+        break;
+    case 0x340:
+        func_800B271C(WmScriptPopStack());
+        break;
+    case 0x342:
+        if (D_8010ADEC == 0) {
+            val = func_800B2FD0();
+            D_8010ADE4->scriptIdx -= val;
+            return val;
+        }
+        break;
+    case 0x306: // wait
+        if (D_8010ADE8 != 0) {
+            D_8010ADE4->scriptIdx--;
+            return 1;
+        }
+        if (--D_8010ADE4->waitFrames != 0) {
+            D_8010ADE4->scriptIdx--;
+        } else {
+            D_8010ADE8 = 1;
+        }
+        vec.vx = vec.vy = 0;
+        speed = D_8010AD3C->horizontalSpeed;
+        if (D_8010AD3C->flags1 & 0x40) {
+            speed *= 16;
+        }
+        vec.vz = speed;
+        WmRotateVectorByYAngle(&vec, D_8010AD3C->facing);
+        WmMoveActiveEntity(vec.vx, vec.vz);
+        D_8010AD3C->yOffset -= D_8010AD3C->verticalSpeed;
+        D_8010AD3C->pos.vy += D_8010AD3C->unk5F;
+        return D_8010ADE4->waitFrames != 0;
+    }
+    return 0;
+}
 
 void WmScriptRunOne(WorldActor* arg0) {
     s32 var_a1;
@@ -3986,7 +6039,140 @@ void WmInitOverlayTexturePrims(void) {
     D_8010B174 = 0;
 }
 
-INCLUDE_ASM("asm/us/world/nonmatchings/world", func_800AEA48);
+extern s32 D_8010AE44;
+extern s32 D_8010AE48;
+
+// Scrolls the sky band with the camera angle and draws it as three textured quads above the horizon,
+// with the moon quad when D_8010B174 is set and the moon is on screen.
+void func_800AEA48(s16 angle) {
+    SVECTOR v[12];
+    SVECTOR rot;
+    VECTOR out[12];
+    MATRIX m;
+    POLY_FT4* p;
+    POLY_FT4* moon;
+    OT_TYPE* ot;
+    s32 buffer;
+    s32 zoom;
+    s32 horizon;
+    s32 lift;
+    s32 step;
+    s32 moonX;
+    s32 i;
+    s16 a;
+
+    a = angle;
+    buffer = WmGetCurrRenderBufferId();
+    p = D_8010B084[buffer];
+    ot = func_800A16E0();
+    if (ot == NULL) {
+        return;
+    }
+    zoom = func_800A32F4();
+    if (zoom == 0) {
+        zoom = 1;
+    }
+    horizon = func_800AE628();
+    lift = (zoom >> 8) + 44;
+    horizon -= lift;
+    if (angle - D_8010AE48 > 0x800) {
+        a = angle - 0x1000;
+    } else if (D_8010AE48 - angle > 0x800) {
+        a = angle + 0x1000;
+    }
+    step = (a - D_8010AE48) * zoom / 10000;
+    D_8010AE44 -= step;
+    if (D_8010AE44 < 0) {
+        D_8010AE44 += 0x100;
+    } else if (D_8010AE44 >= 0x100) {
+        D_8010AE44 -= 0x100;
+    }
+    D_8010AE48 = (D_8010AE48 + step * 10000 / zoom) & 0xFFF;
+    v[0].vx = v[1].vx = -160;
+    v[6].vx = v[7].vx = 160;
+    v[1].vy = v[3].vy = v[5].vy = v[7].vy = horizon;
+    v[0].vy = v[2].vy = v[4].vy = v[6].vy = horizon - 64;
+    moonX = ((-a << 20) >> 20) * (zoom - 500) / 10000;
+    v[8].vy = v[10].vy = horizon - 112;
+    v[9].vy = v[11].vy = horizon - 48;
+    rot.vx = rot.vy = 0;
+    v[2].vx = v[3].vx = D_8010AE44 - 352;
+    v[4].vx = v[5].vx = D_8010AE44 - 96;
+    v[8].vx = v[9].vx = moonX - 72;
+    v[10].vx = v[11].vx = moonX + 72;
+    rot.vz = func_800A1DC0();
+    RotMatrix(&rot, &m);
+    SetRotMatrix(&m);
+    m.t[0] = 160;
+    m.t[1] = 40;
+    SetTransMatrix(&m);
+    for (i = 0; i < 12; i++) {
+        gte_ldv0(&v[i]);
+        gte_rt();
+        gte_stlvnl(&out[i]);
+    }
+    if (D_8010AE44 < 192) {
+        p->x0 = out[0].vx;
+        p->x2 = out[1].vx;
+        p->x1 = out[4].vx;
+        p->x3 = out[5].vx;
+        p->y0 = out[0].vy;
+        p->y2 = out[1].vy;
+        p->y1 = out[4].vy;
+        p->y3 = out[5].vy;
+        p->u0 = p->u2 = 192 - D_8010AE44;
+        p->u1 = p->u3 = 255;
+        addPrim(ot, p);
+    } else {
+        p->x0 = out[0].vx;
+        p->x2 = out[1].vx;
+        p->x1 = out[2].vx;
+        p->x3 = out[3].vx;
+        p->y0 = out[0].vy;
+        p->y2 = out[1].vy;
+        p->y1 = out[2].vy;
+        p->y3 = out[3].vy;
+        p->u0 = p->u2 = 191 - D_8010AE44;
+        p->u1 = p->u3 = 255;
+        addPrim(ot, p);
+        p++;
+        p->x0 = out[2].vx;
+        p->x2 = out[3].vx;
+        p->x1 = out[4].vx;
+        p->x3 = out[5].vx;
+        p->y0 = out[2].vy;
+        p->y2 = out[3].vy;
+        p->y1 = out[4].vy;
+        p->y3 = out[5].vy;
+        p->u0 = p->u2 = 0;
+        p->u1 = p->u3 = 255;
+        addPrim(ot, p);
+    }
+    p++;
+    p->x0 = out[4].vx;
+    p->x2 = out[5].vx;
+    p->x1 = out[6].vx;
+    p->x3 = out[7].vx;
+    p->y0 = out[4].vy;
+    p->y2 = out[5].vy;
+    p->y1 = out[6].vy;
+    p->y3 = out[7].vy;
+    p->u0 = p->u2 = 0;
+    p->u1 = p->u3 = 255 - D_8010AE44;
+    addPrim(ot, p);
+    if (D_8010B174 != 0 && out[10].vx > 0 && out[8].vx < 320) {
+        moon = &D_800C67B8[buffer];
+        moon->x0 = out[8].vx;
+        moon->y0 = out[8].vy;
+        moon->x2 = out[9].vx;
+        moon->y2 = out[9].vy;
+        moon->x1 = out[10].vx;
+        moon->y1 = out[10].vy;
+        moon->x3 = out[11].vx;
+        moon->y3 = out[11].vy;
+        addPrim(ot, moon);
+    }
+}
 
 static void func_800AF0A0(s32 arg0) { D_8010B174 = arg0; }
 
@@ -4089,7 +6275,82 @@ static void func_800AF364(u8 arg0, u8 arg1, u8 arg2) {
     }
 }
 
-INCLUDE_ASM("asm/us/world/nonmatchings/world", WmUpdateLightingFromPoints);
+// Blends the colour matrix and the sky gradient toward the colours of each active light point near pos.
+// The sky overlay is dithered while a point is in range and pos is outside every inner radius.
+void WmUpdateLightingFromPoints(VECTOR* pos) {
+    MATRIX color;
+    Unk8010B3B8* point;
+    POLY_G4* sky;
+    s32 buffer;
+    s32 i;
+    s32 dist;
+    s32 radius;
+    s32 inner;
+    s32 lit;
+    s32 inside;
+    u32 c;
+
+    lit = 0;
+    inside = 0;
+    buffer = WmGetCurrRenderBufferId();
+    sky = &D_800C6770[buffer];
+    for (i = 0; i < 16; i++) {
+        point = (Unk8010B3B8*)&D_8010B178[i];
+        if (point->unk13 == 0) {
+            continue;
+        }
+        dist = WmGetDistanceBetweenPoints(pos, &point->unk0) - (point->unk20 << 10);
+        if (dist < 0) {
+            dist = 0;
+            inside = 1;
+        }
+        radius = point->unk1C << 10;
+        if (dist >= radius) {
+            continue;
+        }
+        inner = radius - dist;
+        color.m[0][0] = dist * D_800C6848.m[0][0] / radius + inner * point->unk10 * 7 / radius;
+        color.m[1][0] = dist * D_800C6848.m[1][0] / radius + inner * point->unk11 * 7 / radius;
+        color.m[2][0] = dist * D_800C6848.m[2][0] / radius + inner * point->unk12 * 7 / radius;
+        SetColorMatrix(&color);
+        lit = 1;
+        c = (dist * D_800C6768.r + inner * point->unk14) / radius;
+        if (c > 255) {
+            c = 255;
+        }
+        sky->r0 = sky->r1 = c;
+        c = (dist * D_800C6768.g + inner * point->unk15) / radius;
+        if (c > 255) {
+            c = 255;
+        }
+        sky->g0 = sky->g1 = c;
+        c = (dist * D_800C6768.b + inner * point->unk16) / radius;
+        if (c > 255) {
+            c = 255;
+        }
+        sky->b0 = sky->b1 = c;
+        c = (dist * D_800C676C.r + inner * point->unk18) / radius;
+        if (c > 255) {
+            c = 255;
+        }
+        sky->r2 = sky->r3 = c;
+        c = (dist * D_800C676C.g + inner * point->unk19) / radius;
+        if (c > 255) {
+            c = 255;
+        }
+        sky->g2 = sky->g3 = c;
+        c = (dist * D_800C676C.b + inner * point->unk1A) / radius;
+        if (c > 255) {
+            c = 255;
+        }
+        sky->b2 = sky->b3 = c;
+    }
+    if (!lit) {
+        SetColorMatrix(&D_800C6848);
+        WmCreateSkyboxOverlayRenderBuffers();
+    }
+    SetDrawMode((DR_MODE*)((buffer * sizeof(DR_MODE)) + (u_long)D_8010B068), 0, lit && !inside, 0, NULL);
+}
 
 static s32 WmGetDistanceToActivePoint(VECTOR* v) {
     return D_8010B3B8 ? WmGetDistanceBetweenPoints(v, &D_8010B3B8->unk0) : 0;
@@ -4099,16 +6360,84 @@ static s16 func_800AF9A0(VECTOR* arg0) {
     return D_8010B3B8 == NULL ? 0 : WmGetRotFromEntityToEntity(arg0, (VECTOR*)D_8010B3B8);
 }
 
-INCLUDE_ASM("asm/us/world/nonmatchings/world", WmFadeInit);
+extern SPRT D_8010B3BC[2][3];
 
-INCLUDE_ASM("asm/us/world/nonmatchings/world", WmFadeRender);
+void WmFadeInit(void) {
+    s32 i;
+
+    for (i = 0; i < 2; i++) {
+        // The first layer is a TILE in a slot of the size of a SPRT.
+        D_8010B3BC[i][0].x0 = D_8010B3BC[i][0].y0 = 0;
+        ((TILE*)&D_8010B3BC[i][0])->w = 320;
+        ((TILE*)&D_8010B3BC[i][0])->h = 240;
+        setTile(&D_8010B3BC[i][0]);
+        setSemiTrans(&D_8010B3BC[i][0], 1);
+        SetDrawMode(&D_8010B434[i][0], 0, 1, getTPage(0, 2, 0, 0), NULL);
+        setSprt(&D_8010B3BC[i][1]);
+        setSemiTrans(&D_8010B3BC[i][1], 1);
+        D_8010B3BC[i][1].x0 = D_8010B3BC[i][1].y0 = 0;
+        D_8010B3BC[i][1].u0 = D_8010B3BC[i][1].v0 = 0;
+        D_8010B3BC[i][1].clut = getClut(224, 480);
+        D_8010B3BC[i][1].w = 320;
+        D_8010B3BC[i][1].h = 240;
+        setSprt(&D_8010B3BC[i][2]);
+        setSemiTrans(&D_8010B3BC[i][2], 1);
+        D_8010B3BC[i][2].x0 = D_8010B3BC[i][2].y0 = 0;
+        D_8010B3BC[i][2].u0 = D_8010B3BC[i][2].v0 = 0;
+        D_8010B3BC[i][2].clut = getClut(240, 480);
+        D_8010B3BC[i][2].w = 320;
+        D_8010B3BC[i][2].h = 240;
+        SetDrawMode(&D_8010B434[i][1], 0, 1, getTPage(0, 1, 384, 256), NULL);
+        SetDrawMode(&D_8010B434[i][2], 0, 1, getTPage(0, 1, 448, 256), NULL);
+    }
+    D_8010B488[0] = 0xFF;
+    D_8010B494[0] = 0xFF;
+    D_8010B47C[0] = D_8010B47C[1] = D_8010B47C[2] = 0;
+    D_8010B4A0[0] = D_8010B4A0[1] = D_8010B4A0[2] = 0;
+    D_8010B488[1] = D_8010B488[2] = 0;
+    D_8010B494[1] = D_8010B494[2] = 0x80;
+}
+
+static void WmFadeOutSnow(s32 arg0);
+
+void WmFadeRender(void) {
+    s32 buffer;
+    s32 i;
+
+    buffer = WmGetCurrRenderBufferId();
+    for (i = 0; i < 3; i++) {
+        D_8010B3BC[buffer][i].r0 = D_8010B3BC[buffer][i].g0 = D_8010B3BC[buffer][i].b0 = D_8010B488[i];
+        if (D_8010B47C[i] != 0) {
+            // The speed of the first layer grows with its level.
+            D_8010B488[i] += i == 0 ? (((D_8010B488[0] + 0x80) * D_8010B47C[0]) >> 8) : D_8010B47C[i];
+            if (D_8010B488[i] <= 0) {
+                D_8010B488[i] = 0;
+                D_8010B47C[i] = 0;
+            } else if (D_8010B488[i] >= D_8010B494[i]) {
+                D_8010B488[i] = D_8010B494[i];
+                D_8010B47C[i] = 0;
+            }
+        }
+        if (D_8010B488[i] != 0) {
+            addPrim(D_800BD130, &D_8010B3BC[buffer][i]);
+            addPrim(D_800BD130, &D_8010B434[buffer][i]);
+        }
+        if (D_8010B4A0[i] != 0 && --D_8010B4A0[i] == 0) {
+            WmFadeOutSnow(i);
+        }
+    }
+    D_8010B3BC[buffer][1].u0 = rsin((VSync(-1) << 4) & 0xFF0) >> 3;
+    D_8010B3BC[buffer][1].v0 = D_8010B4A0[1] << 3;
+    D_8010B3BC[buffer][2].u0 = rcos((VSync(-1) << 4) & 0xFF0) >> 4;
+    D_8010B3BC[buffer][2].v0 = D_8010B4A0[2] << 2;
+}
 
 static void WmSetFadeIn(s32 arg0, s32 arg1) {
     s32 i;
     s32 tpage;
 
     if (D_8010B488[0] > 0) {
-        D_8010B47C = -arg0;
+        D_8010B47C[0] = -arg0;
         for (i = 0; i < 2; i++) {
             if (GetGraphType() == 1 || GetGraphType() == 2) {
                 tpage = 0xA6;
@@ -4121,10 +6450,10 @@ static void WmSetFadeIn(s32 arg0, s32 arg1) {
                     tpage = 0x56;
                 }
             }
-            SetDrawMode(&D_8010B434[i].mode, 0, 1, tpage, NULL);
+            SetDrawMode(&D_8010B434[i][0], 0, 1, tpage, NULL);
         }
     } else {
-        D_8010B47C = 0;
+        D_8010B47C[0] = 0;
     }
 }
 
@@ -4133,7 +6462,7 @@ static void WmSetFadeOut(s32 arg0, s32 arg1) {
     s32 tpage;
 
     if (D_8010B488[0] < D_8010B494[0]) {
-        D_8010B47C = arg0;
+        D_8010B47C[0] = arg0;
         for (i = 0; i < 2; i++) {
             if (GetGraphType() == 1 || GetGraphType() == 2) {
                 tpage = 0xA6;
@@ -4146,29 +6475,138 @@ static void WmSetFadeOut(s32 arg0, s32 arg1) {
                     tpage = 0x56;
                 }
             }
-            SetDrawMode(&D_8010B434[i].mode, 0, 1, tpage, NULL);
+            SetDrawMode(&D_8010B434[i][0], 0, 1, tpage, NULL);
         }
     } else {
-        D_8010B47C = 0;
+        D_8010B47C[0] = 0;
     }
 }
 
-static void WmFadeInSnow(s32 arg0) { (&D_8010B47C)[arg0] = (D_8010B488[arg0] < D_8010B494[arg0]) << 4; }
+static void WmFadeInSnow(s32 arg0) { D_8010B47C[arg0] = (D_8010B488[arg0] < D_8010B494[arg0]) << 4; }
 
-static void WmFadeOutSnow(s32 arg0) { (&D_8010B47C)[arg0] = (D_8010B488[arg0] > 0) ? -0x10 : 0; }
+static void WmFadeOutSnow(s32 arg0) { D_8010B47C[arg0] = (D_8010B488[arg0] > 0) ? -0x10 : 0; }
 
 static void WmFadeStartSnow(s32 arg0) {
     WmFadeInSnow(arg0);
     D_8010B4A0[arg0] = 0x64;
 }
 
-s32 WmFadeIsStopped(void) { return !D_8010B47C; }
+s32 WmFadeIsStopped(void) { return !D_8010B47C[0]; }
 
-INCLUDE_ASM("asm/us/world/nonmatchings/world", func_800B0250);
+extern s32 D_8010BCAC[256];
+extern u16 D_8010C0AC[256];
+extern s32 D_800C6868[];
+extern u32 D_800C68A8[];
+extern SVECTOR D_8010B4AC[256]; // the colour table; it ends where D_8010BCAC starts
 
-INCLUDE_ASM("asm/us/world/nonmatchings/world", func_800B0334);
+void func_800B0250(void) {
+    RECT rect;
+    u16* source;
+    SVECTOR* color;
+    s32 i;
+    SVECTOR* end;
 
-INCLUDE_ASM("asm/us/world/nonmatchings/world", func_800B04AC);
+    rect.y = 480;
+    rect.w = 256;
+    rect.x = 0;
+    rect.h = 1;
+    StoreImage(&rect, (u_long*)D_8010C0AC);
+    source = D_8010C0AC;
+    DrawSync(0);
+    end = (SVECTOR*)D_8010BCAC;
+    for (color = end - 256; color < end; color++) {
+        color->vx = (*source << 10) & 0x7C00;
+        color->vy = (*source << 5) & 0x7C00;
+        color->vz = *source++ & 0x7C00;
+    }
+    for (i = 0, source = (u16*)D_8010BCAC; i < 256; i++, source += 2) {
+        *(s32*)source = func_800ADFC0() * 4;
+    }
+}
+
+void func_800B0334(s32 row) {
+    VECTOR transformed;
+    MATRIX matrix;
+    RECT rect;
+    s32 flags;
+    u16* destination;
+    s32* noise;
+    SVECTOR* color;
+    SVECTOR* end;
+    s32 offset;
+    s16 scale;
+
+    rect.y = row + 480;
+    rect.w = 256;
+    rect.x = 0;
+    rect.h = 1;
+    scale = D_800C68A8[row] << 5;
+    matrix.m[0][1] = matrix.m[0][2] = matrix.m[1][0] = matrix.m[1][2] = matrix.m[2][0] = matrix.m[2][1] = 0;
+    matrix.t[0] = 0;
+    matrix.t[1] = 0;
+    matrix.m[0][0] = matrix.m[1][1] = matrix.m[2][2] = scale;
+    matrix.t[2] = D_800C6868[row] << 5;
+    SetRotMatrix(&matrix);
+    SetTransMatrix(&matrix);
+    destination = D_8010C0AC;
+    noise = D_8010BCAC;
+    end = &D_8010B4AC[256];
+    for (color = end - 256; color < end; color++) {
+        RotTrans(color, &transformed, &flags);
+        offset = *noise++;
+        transformed.vx = offset + transformed.vx;
+        transformed.vy = offset + transformed.vy;
+        transformed.vz = offset + transformed.vz;
+        *destination++ = ((transformed.vx >> 10) & 0x1F) | ((transformed.vy >> 5) & 0x3E0) | (transformed.vz & 0x7C00);
+    }
+    LoadImage(&rect, (u_long*)D_8010C0AC);
+}
+
+void func_800B04AC(void) {
+    s32 buffer;
+    s32 i;
+    s32 tpage;
+    u8 u;
+    POLY_FT4* prim;
+
+    for (buffer = 0; buffer < 2; buffer++) {
+        for (i = 0; i < 12; i++) {
+            prim = &D_8010C430[buffer][i];
+            prim->r0 = prim->g0 = prim->b0 = 0x80;
+            setPolyFT4(prim);
+            if (i < 4) {
+                prim->clut = ((0x1E8 - i) << 6) | 4;
+            } else if (i >= 8) {
+                prim->clut = ((0x1EC - i) << 6) | 4;
+            } else {
+                prim->clut = 0x7904;
+            }
+            if (GetGraphType() == 1 || GetGraphType() == 2) {
+                tpage = 0xF;
+            } else {
+                tpage = 0xF;
+            }
+            prim->tpage = tpage;
+            if (i < 4) {
+                prim->u2 = (7 - i) * 16;
+            } else if (i >= 8) {
+                prim->u2 = (11 - i) * 16;
+            } else {
+                prim->u2 = 0x30;
+            }
+            u = prim->u2;
+            prim->u0 = prim->u2 = u;
+            prim->v0 = prim->v1 = 0xE0;
+            prim->u1 = prim->u3 = prim->u0 + 15;
+            prim->v2 = prim->v3 = prim->v0 + 15;
+        }
+    }
+    D_8010C7F4 = D_8010C7F8 = 0;
+    D_8010C800 = D_8010C804 = D_8010C808 = 0;
+    for (i = 5; i >= 0; i--) {
+        D_8010C80C[i].tri = NULL;
+    }
+}
 
 // zolom init position
 static void func_800B0670(void) {
@@ -4210,7 +6648,59 @@ static s32 func_800B0794(void) {
 
 static s32 func_800B0800(void) { return D_8010C808; }
 
-INCLUDE_ASM("asm/us/world/nonmatchings/world", func_800B0810);
+// Moves the head of the Midgar Zolom one step. In the marsh it turns toward the player, by more when far away.
+void func_800B0810(void) {
+    SVECTOR dir;
+    VECTOR pos;
+    WorldZolomSegment* next;
+    s16 turn;
+    s16 dist;
+
+    dir.vx = dir.vy = 0;
+    dir.vz = 100;
+    WmRotateVectorByYAngle(&dir, D_8010C7F0);
+    next = D_8010C42C + 1;
+    if (next >= &D_8010C2AC[0x30]) {
+        next = D_8010C2AC;
+    }
+    next->x = D_8010C42C->x + dir.vx;
+    next->z = D_8010C42C->z + dir.vz;
+    next->x2 = D_8010C7F0;
+    if ((WmIsPcEntityModelInMask(7) || func_800A9240()) && WmGetPcEntityTerrainId() == 7) {
+        WmGetPosFromPcEntity(&pos);
+        pos.vx -= 0x34000;
+        pos.vz -= 0x20000;
+        dist = ABS(next->x - pos.vx) + ABS(next->z - pos.vz);
+        turn = dist > 300 ? 300000 / dist : 0;
+        dir.vx = dir.vy = 0;
+        dir.vz = 100;
+        WmRotateVectorByYAngle(&dir, turn + D_8010C7F0);
+        if ((s16)(ABS(D_8010C42C->x + dir.vx - pos.vx) + ABS(D_8010C42C->z + dir.vz - pos.vz)) < dist) {
+            next->x = D_8010C42C->x + dir.vx;
+            next->z = D_8010C42C->z + dir.vz;
+            next->x2 = turn + D_8010C7F0;
+        }
+        dir.vx = dir.vy = 0;
+        dir.vz = 100;
+        WmRotateVectorByYAngle(&dir, D_8010C7F0 - turn);
+        if ((s16)(ABS(D_8010C42C->x + dir.vx - pos.vx) + ABS(D_8010C42C->z + dir.vz - pos.vz)) < dist) {
+            next->x = D_8010C42C->x + dir.vx;
+            next->z = D_8010C42C->z + dir.vz;
+            next->x2 = D_8010C7F0 - turn;
+        }
+        D_8010C7F0 = next->x2;
+    } else if (D_8010C7F4-- <= 0) {
+        D_8010C7F4 = (func_800ADFC0() + 0x40) >> 2;
+        D_8010C7F8 = (func_800ADFC0() - 0x80) >> 2;
+    }
+    D_8010C42C = next;
+    D_8010C7F0 += D_8010C7F8;
+    if (D_8010C7F0 < 0) {
+        D_8010C7F0 += 0x1000;
+    } else if (D_8010C7F0 >= 0x1000) {
+        D_8010C7F0 -= 0x1000;
+    }
+}
 
 void WmDrawZolomSegments(void) {
     s32 buffer;
@@ -4327,9 +6817,9 @@ static void func_800B104C(void) {
     D_800BD144 = 0;
     D_8010CAF0 = 0;
     D_8010CA8C = 0;
-    D_8010CAC8 = 0;
-    D_8010CAC4 = 0;
-    D_8010CAC0 = 0;
+    D_8010CAC0[2] = 0;
+    D_8010CAC0[1] = 0;
+    D_8010CAC0[0] = 0;
     D_8010CAF4 = 0;
 }
 
@@ -4361,13 +6851,302 @@ static void RegisterChunk(WorldChunkHeader* arg0) {
     }
 }
 
-INCLUDE_ASM("asm/us/world/nonmatchings/world", func_800B11C4);
+// Follows the edge a-b of the current triangle. Returns 0 when the chunk has a neighbour triangle on that edge and
+// pushes it, 1 when the way is blocked, 2 when the edge lies on a chunk border (the crossing goes to D_8010CA78
+// and the globals above it), and 3 when the triangle stack is full.
+extern s16 D_8010CA7C;     // chunk column of the crossing
+extern s16 D_8010CA80;     // chunk row of the crossing
+extern SVECTOR D_8010CA84; // point on the far side of the chunk border
 
-INCLUDE_ASM("asm/us/world/nonmatchings/world", func_800B1650);
+s32 func_800B11C4(u8 a, u8 b) {
+    WorldTriangle* tri;
+    WorldTriangleRef* ref;
+    SVECTOR* va;
+    SVECTOR* vb;
+    s32 edge;
+    s32 result;
+    s16 ax;
+    s16 az;
+    s16 bx;
+    s16 bz;
 
-INCLUDE_ASM("asm/us/world/nonmatchings/world", func_800B190C);
+    edge = 0;
+    for (tri = D_8010CA1C->chunk->tris; tri < D_8010CA1C->chunk->tris + D_8010CA1C->chunk->numTris && !edge; tri++) {
+        if (tri != D_8010CA1C->tri) {
+            if ((a == tri->vert[0] && b == tri->vert[1]) || (a == tri->vert[1] && b == tri->vert[0])) {
+                edge = 1;
+            } else if ((a == tri->vert[1] && b == tri->vert[2]) || (a == tri->vert[2] && b == tri->vert[1])) {
+                edge = 2;
+            } else if ((a == tri->vert[2] && b == tri->vert[0]) || (a == tri->vert[0] && b == tri->vert[2])) {
+                edge = 4;
+            }
+        }
+    }
+    if (edge) {
+        tri--;
+        if (!(*((u8*)&tri->textureAndLocationAndFlags + 1) & 0x40) && (tri->walkabilityAndScript & 0xE0) != 0xE0 &&
+            ((0x321B6F83 >> (tri->walkabilityAndScript & 0x1F)) & 1)) {
+            *((u8*)&tri->textureAndLocationAndFlags + 1) |= 0x40;
+            ref = D_8010CA1C;
+            D_8010CA1C = ref + 1;
+            if (D_8010CA1C < &D_8010C83C[40]) {
+                result = 0;
+                ref[1].chunk = ref->chunk;
+                ref[1].tri = tri;
+                ref[1].unk8 = edge;
+            } else {
+                result = 3;
+            }
+        } else {
+            result = 1;
+        }
+    } else if (D_8010CA1C < &D_8010C83C[39]) {
+        va = &D_8010CA1C->chunk->verts[a];
+        vb = &D_8010CA1C->chunk->verts[b];
+        ax = va->vx;
+        az = va->vz;
+        bx = vb->vx;
+        bz = vb->vz;
+        D_8010CA7C = D_8010CA1C->chunk->x;
+        D_8010CA80 = D_8010CA1C->chunk->z;
+        D_8010CA84.vy = 0;
+        result = 2;
+        if (ax < 10 && bx < 10) {
+            D_8010CA7C--;
+            if (D_8010CA7C < 0) {
+                D_8010CA7C = 35;
+            }
+            D_8010CA84.vx = 0x1FF6;
+            D_8010CA84.vz = (az + bz) >> 1;
+            D_8010CA78 = 1;
+        } else if (az < 10 && bz < 10) {
+            D_8010CA80--;
+            if (D_8010CA80 < 0) {
+                D_8010CA80 = 27;
+            }
+            D_8010CA84.vx = (ax + bx) >> 1;
+            D_8010CA84.vz = 0x1FF6;
+            D_8010CA78 = 2;
+        } else if (ax >= 0x1FF7 && bx >= 0x1FF7) {
+            D_8010CA7C++;
+            if (D_8010CA7C >= 36) {
+                D_8010CA7C = 0;
+            }
+            D_8010CA84.vx = 10;
+            D_8010CA84.vz = (az + bz) >> 1;
+            D_8010CA78 = 3;
+        } else if (az >= 0x1FF7 && bz >= 0x1FF7) {
+            D_8010CA80++;
+            if (D_8010CA80 >= 28) {
+                D_8010CA80 = 0;
+            }
+            D_8010CA84.vx = (ax + bx) >> 1;
+            D_8010CA84.vz = 10;
+            D_8010CA78 = 4;
+        } else {
+            result = 1;
+        }
+    } else {
+        result = 3;
+    }
+    return result;
+}
 
-INCLUDE_ASM("asm/us/world/nonmatchings/world", func_800B1C80);
+// Compares the distances from a point to the midpoints of two triangle edges, a-b and b-c.
+// With D_8010CAF8 set the point is fixed and the result says a-b is nearer. Otherwise the point is
+// the player and the result says b-c is nearer.
+s32 func_800B1650(u8 a, u8 b, u8 c) {
+    VECTOR pos;
+    SVECTOR* verts;
+    s32 distAB;
+    s32 distBC;
+    s32 xDistAB;
+    s32 xDistBC;
+
+    verts = D_8010CA1C->chunk->verts;
+    if (D_8010CAF8 != 0) {
+        pos.vx = 0x3A681;
+        pos.vz = 0x2195F;
+        distBC = ABS(pos.vx - ((verts[b].vx + verts[c].vx) >> 1) - (D_8010CA1C->chunk->x << 13));
+        distAB = ABS(pos.vx - ((verts[a].vx + verts[b].vx) >> 1) - (D_8010CA1C->chunk->x << 13));
+        distAB += ABS(pos.vz - ((verts[a].vz + verts[b].vz) >> 1) - (D_8010CA1C->chunk->z << 13));
+        return distAB < distBC + ABS(pos.vz - ((verts[b].vz + verts[c].vz) >> 1) - (D_8010CA1C->chunk->z << 13));
+    }
+    WmGetPosFromPcEntity(&pos);
+    xDistBC = ABS(pos.vx - ((verts[b].vx + verts[c].vx) >> 1) - (D_8010CA1C->chunk->x << 13));
+    xDistAB = ABS(pos.vx - ((verts[a].vx + verts[b].vx) >> 1) - (D_8010CA1C->chunk->x << 13));
+    return xDistAB + ABS(pos.vz - ((verts[a].vz + verts[b].vz) >> 1) - (D_8010CA1C->chunk->z << 13)) >
+           xDistBC + ABS(pos.vz - ((verts[b].vz + verts[c].vz) >> 1) - (D_8010CA1C->chunk->z << 13));
+}
+
+static s32 WmGetTriangleEdgeFacingCamera(WorldTriangleRef* ref);
+
+// One step of the walk over the triangle list: unk8 holds the edges of the current triangle that were tried.
+void func_800B190C(void) {
+    WorldTriangle* tri;
+    s32 result;
+    s32 edge;
+
+    result = 1;
+    if (D_8010CA1C != NULL && D_8010CA78 == 0 && (D_800BD144 == 0 || D_8010CAF8 != 0)) {
+        tri = D_8010CA1C->tri;
+        D_800BD144 = (s32)tri;
+        switch (D_8010CA1C->unk8 & 7) {
+        case 0:
+            edge = WmGetTriangleEdgeFacingCamera(D_8010CA1C);
+            D_8010CA1C->unk8 |= edge;
+            switch (edge) {
+            case 1:
+                result = func_800B11C4(tri->vert[0], tri->vert[1]);
+                break;
+            case 2:
+                result = func_800B11C4(tri->vert[1], tri->vert[2]);
+                break;
+            case 4:
+                result = func_800B11C4(tri->vert[2], tri->vert[0]);
+                break;
+            }
+            break;
+        case 6:
+            D_8010CA1C->unk8 = 7;
+            result = func_800B11C4(tri->vert[0], tri->vert[1]);
+            break;
+        case 5:
+            D_8010CA1C->unk8 = 7;
+            result = func_800B11C4(tri->vert[1], tri->vert[2]);
+            break;
+        case 3:
+            D_8010CA1C->unk8 = 7;
+            result = func_800B11C4(tri->vert[2], tri->vert[0]);
+            break;
+        case 4:
+            if (func_800B1650(tri->vert[0], tri->vert[1], tri->vert[2])) {
+                D_8010CA1C->unk8 = 5;
+                result = func_800B11C4(tri->vert[0], tri->vert[1]);
+            } else {
+                D_8010CA1C->unk8 = 6;
+                result = func_800B11C4(tri->vert[1], tri->vert[2]);
+            }
+            break;
+        case 1:
+            if (func_800B1650(tri->vert[1], tri->vert[2], tri->vert[0])) {
+                D_8010CA1C->unk8 = 3;
+                result = func_800B11C4(tri->vert[1], tri->vert[2]);
+            } else {
+                D_8010CA1C->unk8 = 5;
+                result = func_800B11C4(tri->vert[2], tri->vert[0]);
+            }
+            break;
+        case 2:
+            if (func_800B1650(tri->vert[2], tri->vert[0], tri->vert[1])) {
+                D_8010CA1C->unk8 = 6;
+                result = func_800B11C4(tri->vert[2], tri->vert[0]);
+            } else {
+                D_8010CA1C->unk8 = 3;
+                result = func_800B11C4(tri->vert[0], tri->vert[1]);
+            }
+            break;
+        case 7:
+            D_8010CA1C--;
+            if (D_8010CA1C < D_8010C83C) {
+                result = 4;
+            }
+            break;
+        }
+    } else if (D_8010CA78 < 0) {
+        D_8010CA78 = 0;
+        D_8010CA1C--;
+        if (D_8010CA1C < D_8010C83C) {
+            result = 4;
+        }
+    } else {
+        D_8010CA78 = 0;
+        if (D_8010CA1C != NULL) {
+            result = 3;
+        }
+    }
+    if (result == 3 || result == 4) {
+        D_8010CA20 = D_8010CA1C;
+        D_8010CA1C = NULL;
+        if (D_8010CA20 >= &D_8010C83C[40]) {
+            D_8010CA20--;
+        }
+        D_8010CA8C = result == 3 ? 2 : 3;
+    }
+}
+
+// Ends a chunk-border crossing once the chunk on the far side is loaded: pushes the triangle under the crossing
+// point, with the edge of it that lies on the border, or sets D_8010CA78 to -1 when no walkable triangle is there.
+void func_800B1C80(WorldChunkHeader* chunk) {
+    WorldTriangle* tri;
+    s16 height;
+    s32 edge;
+
+    if (D_8010CA78 == 0 || chunk == NULL) {
+        return;
+    }
+    if (D_8010CA7C != chunk->x || D_8010CA80 != chunk->z) {
+        return;
+    }
+    RegisterChunk(chunk);
+    if (func_800A19FC(chunk, &D_8010CA84, NULL, &height, &tri, NULL, 0) &&
+        !(*((u8*)&tri->textureAndLocationAndFlags + 1) & 0x40) && (tri->walkabilityAndScript & 0xE0) != 0xE0 &&
+        ((0x321B6F83 >> (tri->walkabilityAndScript & 0x1F)) & 1)) {
+        D_8010CA1C++;
+        if (D_8010CA1C < &D_8010C83C[40]) {
+            edge = 0;
+            switch (D_8010CA78) {
+            case 1:
+                if (chunk->verts[tri->vert[0]].vx >= 0x1FF7 && chunk->verts[tri->vert[1]].vx >= 0x1FF7) {
+                    edge = 1;
+                } else if (chunk->verts[tri->vert[1]].vx >= 0x1FF7 && chunk->verts[tri->vert[2]].vx >= 0x1FF7) {
+                    edge = 2;
+                } else if (chunk->verts[tri->vert[2]].vx >= 0x1FF7 && chunk->verts[tri->vert[0]].vx >= 0x1FF7) {
+                    edge = 4;
+                }
+                break;
+            case 2:
+                if (chunk->verts[tri->vert[0]].vz >= 0x1FF7 && chunk->verts[tri->vert[1]].vz >= 0x1FF7) {
+                    edge = 1;
+                } else if (chunk->verts[tri->vert[1]].vz >= 0x1FF7 && chunk->verts[tri->vert[2]].vz >= 0x1FF7) {
+                    edge = 2;
+                } else if (chunk->verts[tri->vert[2]].vz >= 0x1FF7 && chunk->verts[tri->vert[0]].vz >= 0x1FF7) {
+                    edge = 4;
+                }
+                break;
+            case 3:
+                if (chunk->verts[tri->vert[0]].vx < 10 && chunk->verts[tri->vert[1]].vx < 10) {
+                    edge = 1;
+                } else if (chunk->verts[tri->vert[1]].vx < 10 && chunk->verts[tri->vert[2]].vx < 10) {
+                    edge = 2;
+                } else if (chunk->verts[tri->vert[2]].vx < 10 && chunk->verts[tri->vert[0]].vx < 10) {
+                    edge = 4;
+                }
+                break;
+            case 4:
+                if (chunk->verts[tri->vert[0]].vz < 10 && chunk->verts[tri->vert[1]].vz < 10) {
+                    edge = 1;
+                } else if (chunk->verts[tri->vert[1]].vz < 10 && chunk->verts[tri->vert[2]].vz < 10) {
+                    edge = 2;
+                } else if (chunk->verts[tri->vert[2]].vz < 10 && chunk->verts[tri->vert[0]].vz < 10) {
+                    edge = 4;
+                }
+                break;
+            }
+            if (edge == 0) {
+                func_800A0B40(0x48);
+            }
+            D_8010CA1C->chunk = chunk;
+            D_8010CA1C->tri = tri;
+            D_8010CA1C->unk8 = edge;
+            D_8010CA78 = 0;
+        } else {
+            func_800A0B40(0x49);
+        }
+    } else {
+        D_8010CA78 = -1;
+    }
+}
 
 static void SetCurrentTriangle(WorldChunkHeader* arg0, WorldTriangle* arg1) {
     VECTOR pos;
@@ -4377,10 +7156,10 @@ static void SetCurrentTriangle(WorldChunkHeader* arg0, WorldTriangle* arg1) {
     if (D_8010CA8C != 0 && D_8010CA8C != 2 && D_8010CA8C != 3) {
         return;
     }
-    D_8010CA1C = &D_8010C83C;
-    D_8010C83C.chunk = arg0;
-    D_8010C83C.tri = arg1;
-    D_8010C83C.unk8 = 0;
+    D_8010CA1C = D_8010C83C;
+    D_8010C83C[0].chunk = arg0;
+    D_8010C83C[0].tri = arg1;
+    D_8010C83C[0].unk8 = 0;
     D_8010CA20 = 0;
     D_8010CA78 = 0;
     D_8010CA74 = D_8010CA24;
@@ -4472,7 +7251,39 @@ static void GetTriangleCenter(WorldTriangleRef* arg0, VECTOR* arg1) {
         ((verts[tri->vert[0]].vz + verts[tri->vert[1]].vz + verts[tri->vert[2]].vz) / 3) + (arg0->chunk->z << 13);
 }
 
-INCLUDE_ASM("asm/us/world/nonmatchings/world", func_800B271C);
+void func_800B271C(s32 mode) {
+    VECTOR center;
+    s32 modelId;
+    s32 slot;
+
+    if (D_8010CA8C != 2) {
+        return;
+    }
+    modelId = WmGetModelIdFromActiveEntity();
+    slot = modelId == 41 ? 1 : (modelId == 42) * 2;
+    switch (mode) {
+    case 1:
+        D_8010CAC0[slot] = D_8010CA20;
+        D_8010CACC[slot] = 5;
+        GetTriangleCenter(D_8010CAC0[slot], &center);
+        WmSetActiveEntityPos(&center);
+        break;
+    case 2:
+        D_8010CAC0[slot] = &D_8010C83C[2] < D_8010CA20 ? &D_8010C83C[2] : D_8010CA20;
+        D_8010CACC[slot] = 7;
+        GetTriangleCenter(D_8010CAC0[slot], &center);
+        WmSetActiveEntityPos(&center);
+        break;
+    case 3:
+        D_8010CAC0[slot] = &D_8010C83C[0] < D_8010CA20 ? &D_8010C83C[0] : D_8010CA20;
+        WmSetActiveEntityWithModelId(4);
+        GetTriangleCenter(D_8010CAC0[slot], &center);
+        WmSetActiveEntityPos(&center);
+        D_8010CACC[slot] = 7;
+        break;
+    }
+    D_8010CAF0 = mode;
+}
 
 static void func_800B28CC(s32 arg0) {
     s32 param;
@@ -4510,7 +7321,91 @@ static void func_800B28CC(s32 arg0) {
     }
 }
 
-INCLUDE_ASM("asm/us/world/nonmatchings/world", func_800B29CC);
+extern VECTOR D_8010CA90[3];
+extern s32 D_8010CAD8[3];
+extern s32 D_8010CAE4[3];
+
+// Moves the three path followers (models 0x26, 0x29 and 0x2A, one per slot) along the triangle path
+// in D_8010C83C, one triangle at a time, in the direction that bit 1 of their state gives.
+void func_800B29CC(void) {
+    SVECTOR move;
+    VECTOR pos;
+    VECTOR center;
+    s32 i;
+    s32 modelId;
+    s32 flags;
+    s32 dist;
+
+    for (i = 0; i < 3; i++) {
+        if (D_8010CACC[i] == 0) {
+            continue;
+        }
+        if (D_8010CAF0 != 3) {
+            if (i != 1) {
+                modelId = 0x26;
+                if (i == 2) {
+                    modelId = 0x2A;
+                }
+            } else {
+                modelId = 0x29;
+            }
+        } else {
+            modelId = 4;
+        }
+        WmSetActiveEntityWithModelId(modelId);
+        WmGetPosFromActiveEntity(&pos);
+        flags = D_8010CACC[i];
+        if (flags & 4) {
+            if (pos.vx == 0 && pos.vz == 0) {
+                GetTriangleCenter(D_8010CAC0[i], &pos);
+                WmSetActiveEntityPos(&pos);
+            } else {
+                D_8010CACC[i] += 4;
+            }
+            continue;
+        }
+        if (!(flags & 8)) {
+            continue;
+        }
+        if (flags & 1) {
+            D_8010CACC[i] = flags & ~1;
+            D_8010CAC0[i] += (flags & 2) - 1;
+            GetTriangleCenter(D_8010CAC0[i], &D_8010CA90[i]);
+            if (D_8010C83C < D_8010CAC0[i] && D_8010CAC0[i] < D_8010CA20) {
+                GetTriangleCenter(D_8010CAC0[i] + (D_8010CACC[i] & 2) - 1, &center);
+                D_8010CA90[i].vx = (center.vx + D_8010CA90[i].vx) >> 1;
+                D_8010CA90[i].vz = (center.vz + D_8010CA90[i].vz) >> 1;
+            }
+            D_8010CAD8[i] = WmGetRotFromEntityToEntity(&pos, &D_8010CA90[i]);
+            D_8010CAE4[i] = 0x7FFF;
+        }
+        move.vx = move.vy = 0;
+        move.vz = 120;
+        WmSetActiveEntityDirectionAndRot(D_8010CAD8[i]);
+        WmRotateVectorByYAngle(&move, D_8010CAD8[i]);
+        WmMoveActiveEntity(move.vx, move.vz);
+        dist = ABS(pos.vx - D_8010CA90[i].vx) + ABS(pos.vz - D_8010CA90[i].vz);
+        if (D_8010CAE4[i] < dist) {
+            // Bit 1 set: step again unless the follower reached the end of the path. Clear: step back
+            // unless it reached its first triangle (the first one past the start for slots 1 and 2).
+            // NOLINTBEGIN(readability-avoid-nested-conditional-operator): only the nested ternary matches
+            D_8010CACC[i] = (D_8010CACC[i] & 2) ? (D_8010CAC0[i] < D_8010CA20 ? D_8010CACC[i] | 1 : 0)
+                                                : (&D_8010C83C[i] + (i > 0) < D_8010CAC0[i] ? D_8010CACC[i] | 1 : 0);
+            // NOLINTEND(readability-avoid-nested-conditional-operator)
+        }
+        D_8010CAE4[i] = dist;
+        if (D_8010CAF8 != 0 && ABS(pos.vx - 0x3A681) + ABS(pos.vz - 0x2195F) < 2000) {
+            D_8010CACC[i] = 0;
+        }
+        if (D_8010CACC[i] == 0) {
+            func_800B28CC(i);
+            if (D_8010CAF0 == 2 && (i == 2 || (i == 1 && WmSetActiveEntityWithModelId(0x2A) == 0))) {
+                func_800A1D54(0);
+                func_800A2108(1, 5);
+            }
+        }
+    }
+}
 
 static void UpdateWorldMode(void) {
     func_800B22E4();
@@ -4527,7 +7422,7 @@ static void UpdateWorldMode(void) {
             D_8010CAF4 = 0;
         }
     }
-    if (D_8010CAF0 == 3 && (D_8010CA8C == 2 || D_8010CA8C == 3) && D_8010CACC == 0 && D_8010CAD0 == 0) {
+    if (D_8010CAF0 == 3 && (D_8010CA8C == 2 || D_8010CA8C == 3) && D_8010CACC[0] == 0 && D_8010CACC[1] == 0) {
         func_800B271C(3);
     }
     func_800B29CC();
@@ -4537,7 +7432,7 @@ static void func_800B2F94(s32 arg0) { D_8010CAF0 = arg0; }
 
 static s32 func_800B2FA4(void) { return D_8010CA8C != 2 ? -(D_8010CA8C == 3) : 1; }
 
-static s32 func_800B2FD0(void) { return D_8010CACC != 0 || D_8010CAD0 != 0 || D_8010CAD4 != 0; }
+static s32 func_800B2FD0(void) { return D_8010CACC[0] != 0 || D_8010CACC[1] != 0 || D_8010CACC[2] != 0; }
 
 static void func_800B3018(void) {
     D_8010CAF4 = 1;
@@ -4555,7 +7450,7 @@ static void WmSnowReset(s16 arg0) {
     D_8010CB00 = 0;
 }
 
-static s16 WmSnowUpdate(s32 arg0, s32 arg1) {
+static s32 WmSnowUpdate(s32 arg0, s32 arg1) {
     VECTOR pos;
     s16 vec[3];
     s32 camRot;
@@ -4631,7 +7526,79 @@ WorldSoundArea* func_800B338C(s16 arg0, s16 arg1) {
 }
 // NOLINTEND(readability-avoid-nested-conditional-operator)
 
-INCLUDE_ASM("asm/us/world/nonmatchings/world", func_800B3418);
+// Shakes the terrain vertices of one sound area on the scratchpad and sets the push on the player (D_8010CB18,
+// D_8010CB1C). The call of WmGetRotFromVector passes two arguments: the original had no third one here.
+void func_800B3418(s16 x, s16 z) {
+    SVECTOR rot;
+    SVECTOR vec;
+    VECTOR out;
+    VECTOR out2;
+    MATRIX m;
+    WorldSoundArea* area;
+    s8* p;
+    s32 idx;
+    s32 angle;
+    s32 amount;
+
+    area = func_800B338C(x, z);
+    if (area != NULL && area->timer != 0) {
+        rot.vx = 0;
+        angle = (D_8010CB14 << 6) & 0xFFF;
+        rot.vy = area->unk4;
+        D_8010CB14++;
+        rot.vz = (area->timer * rsin(angle)) >> 17;
+        RotMatrix(&rot, &m);
+        SetRotMatrix(&m);
+        out.vz = 0;
+        out.vx = 0;
+        out.vy = 20000;
+        TransMatrix(&m, &out);
+        SetTransMatrix(&m);
+        for (p = area->unk8; p < &area->unk8[12]; p++) {
+            idx = *p;
+            if (idx < 0) {
+                break;
+            }
+            vec.vx = 0;
+            vec.vy = ((SVECTOR*)0x1F800000)[idx].vy - 20000;
+            vec.vz = 0;
+            gte_ldv0(&vec);
+            gte_rt();
+            gte_stlvnl(&out);
+            ((SVECTOR*)0x1F800000)[idx].vx += out.vx;
+            ((SVECTOR*)0x1F800000)[idx].vy = out.vy;
+            ((SVECTOR*)0x1F800000)[idx].vz += out.vz;
+        }
+        WmGetPosFromPcEntity(&out);
+        WmExtractLoopCoordsTopBottomParts(&out, &vec, NULL, NULL);
+        if (func_800A7E7C()) {
+            SVECTOR dir = {0, 0, 0x28, 0};
+
+            WmRotateVectorByYAngle(&dir, ((s16 (*)(s32, s32))WmGetRotFromVector)(area->x - vec.vx, area->z - vec.vz));
+            D_8010CB18 = dir.vx;
+            D_8010CB1C = dir.vz;
+        } else {
+            amount = 0xDAC - ABS(vec.vx - area->x) - ABS(vec.vz - area->z) >= 0
+                         ? (area->timer * (0xDAC - ABS(vec.vx - area->x) - ABS(vec.vz - area->z))) >> 12
+                         : 0;
+            rot.vx = 0;
+            rot.vy = area->unk4;
+            rot.vz = (amount * rcos(angle)) >> 16;
+            RotMatrix(&rot, &m);
+            SetRotMatrix(&m);
+            vec.vx = 0;
+            vec.vy = out.vy - 20000;
+            vec.vz = 0;
+            gte_ldv0(&vec);
+            gte_rt();
+            gte_stlvnl(&out2);
+            D_8010CB18 = out2.vx >> 4;
+            D_8010CB1C = out2.vz >> 4;
+        }
+    } else {
+        D_8010CB18 = D_8010CB1C = 0;
+    }
+}
 
 static void func_800B37E0(s32* arg0, s32* arg1) {
     if (arg0 != NULL) {
@@ -4671,11 +7638,11 @@ static void InitEffectPool(void) {
     s32 i;
 
     next = (s32)&D_8010D930;
-    off = 0xD98;
+    off = 30 * sizeof(WorldSprite);
     do {
         *(s32*)&D_8010CB24[off] = next;
-        off -= 0x74;
-        next -= 0x74;
+        off -= sizeof(WorldSprite);
+        next -= sizeof(WorldSprite);
     } while (off >= 0);
 
     i = 4;
@@ -4691,9 +7658,160 @@ static void InitEffectPool(void) {
     } while (i >= 0);
 }
 
-INCLUDE_ASM("asm/us/world/nonmatchings/world", func_800B39B4);
+typedef struct {
+    u8 type;
+    u8 rotate;
+    u8 unk2;
+    u8 unk3;
+} WorldSpriteInit;
+extern WorldSpriteInit D_800C6924[];
 
-INCLUDE_ASM("asm/us/world/nonmatchings/world", func_800B3C40);
+// Takes a sprite from the free list and starts it at the scratchpad position: the velocity and the
+// spawn offset on the scratchpad are rotated about Y by their own angles.
+void func_800B39B4(s16 offsetAngle, s16 velocityAngle, s16 effect, s16 gravity) {
+    MATRIX matrix;
+    SVECTOR rot;
+    VECTOR result;
+    VECTOR* pos;
+    WorldSprite* sprite;
+    s32 i;
+
+    sprite = (WorldSprite*)D_8010D9A4;
+    if (sprite == NULL) {
+        return;
+    }
+    D_8010D9A4 = (u8*)sprite->next;
+    sprite->next = D_8010D9A8;
+    D_8010D9A8 = sprite;
+    matrix.t[0] = matrix.t[1] = matrix.t[2] = 0;
+    SetTransMatrix(&matrix);
+    rot.vx = rot.vz = 0;
+    rot.vy = velocityAngle;
+    RotMatrix(&rot, &matrix);
+    SetRotMatrix(&matrix);
+    gte_ldv0((SVECTOR*)0x1F800010);
+    gte_rtv0tr();
+    gte_stlvnl(&result);
+    sprite->velocityX = result.vx;
+    sprite->velocityY = result.vy;
+    sprite->velocityZ = result.vz;
+    pos = (VECTOR*)0x1F800000;
+    *(VECTOR*)&sprite->x = *pos;
+    rot.vy = offsetAngle;
+    RotMatrix(&rot, &matrix);
+    SetRotMatrix(&matrix);
+    gte_ldv0((SVECTOR*)0x1F800018);
+    gte_rtv0tr();
+    gte_stlvnl(&result);
+    sprite->x = pos->vx + result.vx;
+    sprite->y = pos->vy + result.vy;
+    sprite->z = pos->vz + result.vz;
+    sprite->rotY = *(u16*)0x1F800020 ^ 0x800;
+    sprite->gravity = gravity;
+    sprite->type = D_800C6924[effect].type;
+    sprite->rotate = D_800C6924[effect].rotate;
+    sprite->unk1D = D_800C6A10[sprite->type].duration & 0x7F;
+    sprite->unk10 = 0;
+    for (i = 0; i < 2; i++) {
+        SetPolyFT4(&sprite->prims[i]);
+        sprite->prims[i].r0 = sprite->prims[i].g0 = sprite->prims[i].b0 = sprite->unk20 =
+            ((D_800C6A10[sprite->type].flags & 0x1C) != 8) << 7;
+    }
+}
+
+// Draws one sprite frame as a quad that faces the camera: upright, or flat on the ground when rotate is set.
+void func_800B3C40(POLY_FT4* poly, WorldSpriteFrame* frame, SVECTOR* pos, s16 rotate) {
+    SVECTOR corner;
+    SVECTOR v[4];
+    VECTOR trans;
+    VECTOR out;
+    MATRIX m;
+    s32 sz0;
+    s32 sz1;
+    s32 sz2;
+    s32 minz;
+    s32 minz2;
+
+    trans.vx = trans.vy = trans.vz = 0;
+    TransMatrix(&m, &trans);
+    SetTransMatrix(&m);
+    corner.vx = -frame->width << 3;
+    if (rotate) {
+        corner.vy = 0;
+        corner.vz = -frame->height << 3;
+    } else {
+        corner.vy = -frame->height << 3;
+        corner.vz = 0;
+    }
+    gte_ldv0(&corner);
+    gte_rt();
+    gte_stlvnl(&out);
+    v[0].vx = out.vx;
+    v[0].vy = out.vy;
+    v[0].vz = out.vz;
+    corner.vx += frame->width << 4;
+    gte_ldv0(&corner);
+    gte_rt();
+    gte_stlvnl(&out);
+    v[1].vx = out.vx;
+    v[1].vy = out.vy;
+    v[1].vz = out.vz;
+    if (rotate) {
+        corner.vz += frame->height << 4;
+    } else {
+        corner.vy += frame->height << 4;
+    }
+    gte_ldv0(&corner);
+    gte_rt();
+    gte_stlvnl(&out);
+    v[3].vx = out.vx;
+    v[3].vy = out.vy;
+    v[3].vz = out.vz;
+    corner.vx -= frame->width << 4;
+    gte_ldv0(&corner);
+    gte_rt();
+    gte_stlvnl(&out);
+    v[2].vx = out.vx;
+    v[2].vy = out.vy;
+    v[2].vz = out.vz;
+    poly->u0 = poly->u2 = frame->u0;
+    poly->u1 = poly->u3 = frame->u1;
+    poly->v0 = poly->v1 = frame->v0;
+    poly->v2 = poly->v3 = frame->v1;
+    poly->clut = frame->clut;
+    poly->tpage = getTPage(0, frame->flags, 640, 256);
+    setSemiTrans(poly, 1);
+    WmApplyViewMatrix();
+    gte_ldv0(pos);
+    gte_rt();
+    gte_stlvnl(&out);
+    TransMatrix(&m, &out);
+    SetTransMatrix(&m);
+    gte_ldv3(&v[0], &v[1], &v[2]);
+    gte_rtpt();
+    gte_stsxy3(&poly->x0, &poly->x1, &poly->x2);
+    gte_stsz3(&sz0, &sz1, &sz2);
+    minz = sz0;
+    if (sz1 < minz) {
+        minz = sz1;
+    }
+    if (sz2 < minz) {
+        minz = sz2;
+    }
+    sz0 = minz;
+    gte_ldv0(&v[3]);
+    gte_rtps();
+    gte_stsxy2(&poly->x3);
+    gte_stsz(&sz1);
+    minz2 = sz0;
+    if (sz1 < sz0) {
+        minz2 = sz1;
+    }
+    sz0 = minz2 >> 4;
+    if (sz0 >= 0 && sz0 < 0x1000) {
+        addPrim(&D_800BD130[sz0], poly);
+    }
+}
 
 void WmDrawBillboardSprites(void) {
     s32 dz;
@@ -4731,16 +7849,298 @@ void WmDrawBillboardSprites(void) {
             } else {
                 SetRotMatrix(&camMat);
             }
-            func_800B3C40(&node->prims[WmGetCurrRenderBufferId()], &D_800C6A10[node->type * 12], &v, node->rotate);
+            func_800B3C40(&node->prims[WmGetCurrRenderBufferId()], &D_800C6A10[node->type], &v, node->rotate);
         }
     }
 }
 
-static const s32 D_800A0768[] = {0, 0x28};
+// Moves every active sprite one frame, runs the fade of its animation frame, and frees it when the animation ends.
+void func_800B4244(void) {
+    WorldSprite* sprite;
+    WorldSprite* prev;
+    POLY_FT4* prim;
+    WorldSpriteFrame* anim;
+    s32 frame;
+    s32 next;
+    u8 level;
 
-INCLUDE_ASM("asm/us/world/nonmatchings/world", func_800B4244);
+    prev = NULL;
+    sprite = D_8010D9A8;
+    while (sprite != NULL) {
+        prim = &sprite->prims[WmGetCurrRenderBufferId()];
+        sprite->x += sprite->velocityX;
+        sprite->y += sprite->velocityY;
+        sprite->z += sprite->velocityZ;
+        sprite->velocityY -= sprite->gravity;
+        anim = &D_800C6A10[sprite->type];
+        if (anim->flags == 2) {
+            prim->r0 = prim->g0 = prim->b0 = --sprite->unk20;
+        } else {
+            switch (anim->flags & 0x1C) {
+            case 4:
+                sprite->unk20 -= 12;
+                if (sprite->unk20 < 0) {
+                    sprite->unk20 = 0;
+                }
+                prim->r0 = prim->g0 = prim->b0 = sprite->unk20;
+                anim->width = anim->height = anim->height + 0x10;
+                break;
+            case 8:
+                if (sprite->unk10 == 0) {
+                    level = sprite->unk20 += 8;
+                    prim->r0 = prim->g0 = prim->b0 = level;
+                    if (level >= 0x80) {
+                        sprite->unk10 = 1;
+                    }
+                } else {
+                    sprite->unk20 -= 8;
+                    if (sprite->unk20 < 0) {
+                        sprite->unk20 = 0;
+                    }
+                    prim->r0 = prim->g0 = prim->b0 = sprite->unk20;
+                }
+                break;
+            case 12:
+                if (sprite->unk10 == 0) {
+                    sprite->unk10 = 1;
+                    sprite->velocityY = 200;
+                    sprite->gravity = 30;
+                }
+                break;
+            case 16:
+                sprite->unk20 -= 16;
+                if (sprite->unk20 < 0) {
+                    sprite->unk20 = 0;
+                }
+                prim->r0 = prim->g0 = prim->b0 = sprite->unk20;
+                break;
+            case 20:
+                sprite->unk20 -= 8;
+                if (sprite->unk20 < 0) {
+                    sprite->unk20 = 0;
+                }
+                prim->r0 = prim->g0 = prim->b0 = sprite->unk20;
+                break;
+            case 24:
+                frame = anim->height;
+                if (anim->width >= 0x20) {
+                    next = frame;
+                } else if (anim->width & 0xF) {
+                    next = frame + 3;
+                } else {
+                    next = frame - 5;
+                }
+                anim->width = anim->height = next;
+                break;
+            }
+        }
+        if (--sprite->unk1D == 0) {
+            sprite->unk1D = D_800C6A10[++sprite->type].duration;
+            if (sprite->unk1D & 0x80) {
+                if ((anim->flags & 0x1C) == 0x18) {
+                    while (!((sprite->unk1D = D_800C6A10[--sprite->type].duration) & 0x80)) {
+                    }
+                    sprite->unk1D &= 0x7F;
+                } else {
+                    if (prev != NULL) {
+                        prev->next = sprite->next;
+                    } else {
+                        D_8010D9A8 = sprite->next;
+                    }
+                    sprite->next = (WorldSprite*)D_8010D9AC;
+                    D_8010D9AC = (s32)sprite;
+                    if (D_8010D9B0 == 0) {
+                        D_8010D9B0 = (s32)sprite;
+                    }
+                    if (prev != NULL) {
+                        sprite = prev->next;
+                    } else {
+                        sprite = D_8010D9A8;
+                    }
+                    continue;
+                }
+            }
+        }
+        prev = sprite;
+        sprite = sprite->next;
+    }
+    D_8010D9B4++;
+}
 
-INCLUDE_ASM("asm/us/world/nonmatchings/world", func_800B45DC);
+// Scratchpad input of func_800B39B4: spawn position, velocity, spawn offset and Y rotation.
+#define EFFECT_POS ((VECTOR*)0x1F800000)
+#define EFFECT_VELOCITY ((SVECTOR*)0x1F800010)
+#define EFFECT_OFFSET ((SVECTOR*)0x1F800018)
+#define EFFECT_ROT_Y (*(s16*)0x1F800020)
+
+// Distance between two coordinates.
+#define WM_DIFF(a, b) ((a) - (b) > 0 ? (a) - (b) : (b) - (a))
+
+// Spawns the effects of one actor for this frame, chosen by its model, its terrain (walkmesh) and its frame.
+void func_800B45DC(WorldActor* actor, s32 moving) {
+    VECTOR out;
+    SVECTOR angles;
+    MATRIX m;
+    s32 rot;
+    s32 walk;
+    s32 mod3;
+    s32 mod6;
+    s32 shift;
+    s32 angle;
+    s32 effect;
+
+    rot = actor->unk3C + (s16)actor->unk3E;
+    walk = actor->walkmesh & 0x1F;
+    EFFECT_ROT_Y = rot;
+    *EFFECT_POS = actor->altPos;
+    EFFECT_VELOCITY->vx = EFFECT_VELOCITY->vy = EFFECT_VELOCITY->vz = 0;
+    EFFECT_OFFSET->vx = EFFECT_OFFSET->vy = EFFECT_OFFSET->vz = 0;
+    if (actor->actorType == 3) {
+        if (moving && func_800B716C() && func_800A369C() >= 0) {
+            if (WM_DIFF(actor->pos.vx, actor->altPos.vx) + WM_DIFF(actor->pos.vz, actor->altPos.vz) > 100) {
+                mod3 = (u32)D_8010D9B4 % 3;
+                mod6 = (u32)D_8010D9B4 % 6;
+                shift = func_800A1DC0();
+                *EFFECT_POS = actor->pos;
+                EFFECT_OFFSET->vx = 300;
+                angle = rot + shift * 4;
+                EFFECT_OFFSET->vy = 400 - (shift < 0 ? 0 : shift);
+                EFFECT_OFFSET->vz = -90;
+                func_800B39B4(angle, 0, shift * 4 >= 200 ? mod3 + 39 : mod3 + 36, 0);
+                func_800B39B4(angle, 0, mod6 + 50, 0);
+                EFFECT_OFFSET->vx = -300;
+                EFFECT_OFFSET->vy = 400 + (shift > 0 ? 0 : shift);
+                func_800B39B4(angle, 0, shift * 4 > -200 ? mod3 + 39 : mod3 + 36, 0);
+                func_800B39B4(angle, 0, mod6 + 50, 0);
+                EFFECT_OFFSET->vy = 300;
+                EFFECT_OFFSET->vx = 0;
+                EFFECT_OFFSET->vz = -300;
+                func_800B39B4(angle, 0, mod3 + 42, 0);
+                func_800B39B4(angle, 0, mod6 + 50, 0);
+            }
+        }
+        if (walk >= 3 && walk <= 7 && actor->pos.vy < actor->unk42 + 1000 && actor->unk53 % 3 == 0) {
+            EFFECT_OFFSET->vx = EFFECT_OFFSET->vy = EFFECT_OFFSET->vz = 0;
+            EFFECT_VELOCITY->vx = (actor->pos.vx - actor->altPos.vx) >> 1;
+            EFFECT_VELOCITY->vy = 50;
+            EFFECT_VELOCITY->vz = (actor->pos.vz - actor->altPos.vz) >> 1;
+            if (ABS(EFFECT_VELOCITY->vx) + ABS(EFFECT_VELOCITY->vz) > 25) {
+                EFFECT_POS->vx -= EFFECT_VELOCITY->vx * 4;
+                EFFECT_POS->vy = actor->unk42;
+                EFFECT_POS->vz -= EFFECT_VELOCITY->vz * 4;
+                func_800B39B4(0, 0x700, 0, 0);
+                func_800B39B4(0, 0x900, 1, 0);
+            }
+        }
+    } else if (moving && func_800A92F8(actor->actorType) && (actor->unk53 == 2 || actor->unk53 == 14) &&
+               ((0x01110701 >> walk) & 1)) {
+        EFFECT_VELOCITY->vx = actor->pos.vx - actor->altPos.vx;
+        EFFECT_VELOCITY->vy = 100;
+        EFFECT_VELOCITY->vz = actor->pos.vz - actor->altPos.vz;
+        EFFECT_POS->vx -= EFFECT_VELOCITY->vx;
+        EFFECT_POS->vy += 100;
+        EFFECT_POS->vz -= EFFECT_VELOCITY->vz;
+        func_800B39B4(0, 0x800, walk == 10 ? 5 : 6, 50);
+    } else if (walk == 10 && WmGetWmId() != 3 && moving) {
+        if (WmIsModelIdInMask(7, actor->actorType) && (actor->unk53 == 1 || actor->unk53 == 8)) {
+            EFFECT_OFFSET->vz = 40;
+            func_800B39B4(rot + (actor->unk53 >> 3 ? 0x400 : 0xC00), 0, actor->unk53 >> 3 ? 2 : 3, 0);
+        } else if (func_800A92F8(actor->actorType) && (actor->unk53 == 1 || actor->unk53 == 13)) {
+            EFFECT_OFFSET->vz = 120;
+            func_800B39B4(rot + (actor->unk53 >> 3 ? 0xC00 : 0x400), 0, 4, 0);
+        }
+    } else if (WmIsModelIdInMask(7, actor->actorType) && ((walk & 0xF) == 8 || walk == 28) &&
+               (actor->unk53 == 1 || actor->unk53 == 8)) {
+        EFFECT_VELOCITY->vx = 0;
+        EFFECT_VELOCITY->vy = 20;
+        EFFECT_VELOCITY->vz = 0;
+        func_800B39B4(0, 0, 8, 0);
+    } else if (WmIsModelIdInMask(0x20, actor->actorType) && !WmIsPcEntityPosNeedRecalculation()) {
+        if (moving && actor->unk53 % 3 == 0) {
+            EFFECT_OFFSET->vx = 400;
+            func_800B39B4(rot, 0, 9, 0);
+            EFFECT_OFFSET->vx = -500;
+            func_800B39B4(rot, 0, 9, 0);
+        }
+    } else if (moving && (WmIsModelIdInMask(7, actor->actorType) || func_800A92F8(actor->actorType)) &&
+               (walk == 1 || walk == 25) && actor->unk53 % 3 == 0) {
+        EFFECT_POS->vy += 300;
+        func_800B39B4(rot, 0, 10, 0);
+    } else if (WmIsModelIdInMask(7, actor->actorType) && walk == 7) {
+        if (moving && (actor->unk53 == 1 || actor->unk53 == 8)) {
+            EFFECT_VELOCITY->vx = actor->pos.vx - actor->altPos.vx;
+            EFFECT_VELOCITY->vz = actor->pos.vz - actor->altPos.vz;
+            func_800B39B4(0, 0x800, 12, 0);
+        }
+    } else if (moving && func_800A92F8(actor->actorType) && walk >= 3 && walk <= 7 &&
+               (actor->unk53 == 1 || actor->unk53 == 13)) {
+        EFFECT_OFFSET->vz = -100;
+        func_800B39B4(rot, 0, 13, 0);
+    } else if (moving && actor->actorType == 6) {
+        if ((walk == 1 || walk == 25) && actor->unk53 % 3 == 0) {
+            EFFECT_POS->vy += 300;
+            func_800B39B4(0, 0, 14, 0);
+        } else if (actor->unk53 % 3 == 0) {
+            effect = walk == 4 ? 15 : 16;
+            EFFECT_VELOCITY->vy = 20;
+            EFFECT_OFFSET->vy = 100;
+            EFFECT_OFFSET->vz = -300;
+            EFFECT_OFFSET->vx = 150;
+            m.t[0] = m.t[1] = m.t[2] = 0;
+            SetTransMatrix(&m);
+            m.m[0][0] = m.m[1][1] = m.m[2][2] = 0x1000;
+            m.m[0][1] = m.m[0][2] = m.m[1][0] = m.m[1][2] = m.m[2][0] = m.m[2][1] = 0;
+            func_800AB36C(&angles);
+            RotMatrixY(rot, &m);
+            RotMatrixX(angles.vx, &m);
+            RotMatrixZ(angles.vz, &m);
+            SetRotMatrix(&m);
+            gte_ldv0(EFFECT_OFFSET);
+            gte_rt();
+            gte_stlvnl(&out);
+            EFFECT_OFFSET->vx = out.vx;
+            EFFECT_OFFSET->vy = out.vy;
+            EFFECT_OFFSET->vz = out.vz;
+            func_800B39B4(0, 0, effect, 10);
+            SetRotMatrix(&m);
+            EFFECT_OFFSET->vx = -150;
+            EFFECT_OFFSET->vy = 100;
+            EFFECT_OFFSET->vz = -300;
+            gte_ldv0(EFFECT_OFFSET);
+            gte_rt();
+            gte_stlvnl(&out);
+            EFFECT_OFFSET->vx = out.vx;
+            EFFECT_OFFSET->vy = out.vy;
+            EFFECT_OFFSET->vz = out.vz;
+            func_800B39B4(0, 0, effect, 10);
+        }
+    } else if (moving && actor->actorType == 13) {
+        if (WmGetWmId() == 2 && !(actor->unk53 & 7)) {
+            EFFECT_OFFSET->vy = 200;
+            EFFECT_OFFSET->vz = -400;
+            EFFECT_VELOCITY->vy = 50;
+            func_800B39B4(rot, rot, 17, 0);
+        } else if (WmGetWmId() == 0) {
+            EFFECT_OFFSET->vy = 240;
+            EFFECT_OFFSET->vz = -500;
+            func_800B39B4(rot, 0, (D_8010D9B4 & 3) + 45, 0);
+        }
+    } else if (moving && actor->actorType == 30 && !(actor->unk53 & 0xF)) {
+        EFFECT_OFFSET->vx = 600;
+        EFFECT_OFFSET->vy = 1000;
+        EFFECT_OFFSET->vz = -400;
+        EFFECT_VELOCITY->vy = 50;
+        func_800B39B4(rot, rot, 17, 0);
+        EFFECT_OFFSET->vx = -600;
+        EFFECT_OFFSET->vy = 1000;
+        EFFECT_OFFSET->vz = -400;
+        EFFECT_VELOCITY->vy = 50;
+        func_800B39B4(rot, rot, 17, 0);
+    } else if (moving && actor->actorType == 8 && !(actor->unk53 & 3)) {
+        EFFECT_OFFSET->vz = -700;
+        func_800B39B4(rot, 0, 18, 0);
+    }
+}
 
 void ResetEffectState(void) {
     u8* p;
@@ -4754,12 +8154,104 @@ void ResetEffectState(void) {
     *(s16*)0x1F80001A = 0;
     *(s16*)0x1F800018 = 0;
     func_800B39B4(0, 0, 7, 0);
-    p = &D_800C6A10[D_800C6940 * 0xC];
+    p = (u8*)&D_800C6A10[D_800C6940];
     p[3] = 0x10;
     p[2] = 0x10;
 }
 
-INCLUDE_ASM("asm/us/world/nonmatchings/world", func_800B5314);
+extern u8 D_800C6A08;
+
+// Spawns the effect sprites of one effect type at the actor's position.
+void func_800B5314(WorldActor* actor, s32 type) {
+    WorldSpriteFrame* frame;
+    s32 angle;
+
+    EFFECT_ROT_Y = actor->unk3C;
+    *EFFECT_POS = actor->altPos;
+    EFFECT_VELOCITY->vx = EFFECT_VELOCITY->vy = EFFECT_VELOCITY->vz = 0;
+    EFFECT_OFFSET->vx = EFFECT_OFFSET->vy = EFFECT_OFFSET->vz = 0;
+    switch (type) {
+    case 20:
+    case 21:
+    case 22:
+        EFFECT_OFFSET->vy = func_800A1D04() == 0 ? 600 : 300;
+        EFFECT_OFFSET->vz = -200;
+        func_800B39B4(actor->unk3C, 0, type, 0);
+        break;
+    case 23:
+        EFFECT_OFFSET->vy = func_800A1D04() == 0 ? 600 : 300;
+        EFFECT_OFFSET->vz = -200;
+        EFFECT_VELOCITY->vy = 50;
+        func_800B39B4(actor->unk3C, 0, type, 0);
+        break;
+    case 1:
+        EFFECT_ROT_Y = 0;
+        EFFECT_OFFSET->vz = 500;
+        EFFECT_VELOCITY->vz = 30;
+        func_800B39B4(0, 0, 0x1C, 0);
+        EFFECT_OFFSET->vz = -500;
+        EFFECT_VELOCITY->vz = -30;
+        func_800B39B4(0, 0, 0x20, 0);
+        EFFECT_OFFSET->vz = 0x161;
+        EFFECT_VELOCITY->vz = 0x15;
+        EFFECT_OFFSET->vx = 0x161;
+        EFFECT_VELOCITY->vx = 0x15;
+        func_800B39B4(0, 0, 0x23, 0);
+        EFFECT_OFFSET->vx = -0x161;
+        EFFECT_VELOCITY->vx = -0x15;
+        func_800B39B4(0, 0, 0x1D, 0);
+        EFFECT_OFFSET->vz = -0x161;
+        EFFECT_VELOCITY->vz = -0x15;
+        func_800B39B4(0, 0, 0x1F, 0);
+        EFFECT_OFFSET->vx = 0x161;
+        EFFECT_VELOCITY->vx = 0x15;
+        func_800B39B4(0, 0, 0x21, 0);
+        EFFECT_OFFSET->vz = 0;
+        EFFECT_VELOCITY->vz = 0;
+        EFFECT_OFFSET->vx = 500;
+        EFFECT_VELOCITY->vx = 30;
+        func_800B39B4(0, 0, 0x22, 0);
+        EFFECT_OFFSET->vx = -500;
+        EFFECT_VELOCITY->vx = -30;
+        func_800B39B4(0, 0, 0x1E, 0);
+        break;
+    case 2:
+        angle = func_800ADFC0() << 4;
+        EFFECT_VELOCITY->vx = rcos(angle) >> 6;
+        EFFECT_VELOCITY->vy = 120;
+        EFFECT_OFFSET->vz = 500;
+        func_800B39B4(angle, 0, 0x31, 20);
+        break;
+    case 3:
+        EFFECT_OFFSET->vy = 300;
+        EFFECT_OFFSET->vz = -1000;
+        EFFECT_VELOCITY->vy = 20;
+        EFFECT_VELOCITY->vz = -10;
+        func_800B39B4(actor->unk3C, actor->unk3C + (func_800ADFC0() - 0x80) * 8, 0x38, 1);
+        break;
+    case 4:
+        EFFECT_OFFSET->vx = 30;
+        EFFECT_OFFSET->vy = 400;
+        EFFECT_OFFSET->vz = 500;
+        func_800B39B4(actor->unk3C, 0, 0x39, 0);
+        frame = &D_800C6A10[D_800C6A08];
+        frame->width = frame->height = 11;
+        break;
+    case 5:
+        EFFECT_OFFSET->vx = 30;
+        EFFECT_OFFSET->vy = 400;
+        EFFECT_OFFSET->vz = 500;
+        func_800B39B4(actor->unk3C, 0, 0x3A, 0);
+        break;
+    case 6:
+        EFFECT_VELOCITY->vy = 50;
+        EFFECT_ROT_Y = 0;
+        func_800B39B4(0, 0, 7, 0);
+        frame = &D_800C6A10[D_800C6940];
+        frame->width = frame->height = 16;
+        break;
+    }
+}
 
 static void func_800B579C(s32 arg0, u8 arg1, u8 arg2, u8 arg3) {
     WorldEffectSlot* slot = &D_8010D9B8[arg0];
@@ -4892,7 +8384,42 @@ void WmDrawGroundQuad(s16 halfX, s16 halfZ, s16 y, s16 angle, POLY_FT4* prim, s3
     }
 }
 
-INCLUDE_ASM("asm/us/world/nonmatchings/world", func_800B5C7C);
+void func_800B5C7C(WorldActor* actor) {
+    POLY_FT4* prim;
+    s32 brightness;
+    s32 halfZ;
+    s16 halfX;
+
+    brightness = 32 - ((actor->pos.vy - actor->unk48) >> 8);
+    if (brightness < 0) {
+        brightness = 0;
+    }
+    prim = &actor->prims[WmGetCurrRenderBufferId()];
+    prim->r0 = prim->g0 = prim->b0 = brightness;
+    halfZ = 100 - ((actor->pos.vy - actor->unk48) >> 6);
+    switch (actor->actorType) {
+    case 4:
+    case 19:
+    case 41:
+    case 42:
+        halfZ = (u32)(halfZ * 3) >> 1;
+        halfX = halfZ;
+        break;
+    case 3:
+        halfX = halfZ * 2;
+        halfZ = (u32)halfZ * 6;
+        break;
+    case 11:
+        halfX = halfZ * 6;
+        halfZ *= 12;
+        break;
+    default:
+        halfX = halfZ;
+        break;
+    }
+    WmDrawGroundQuad(
+        halfX, halfZ, actor->unk48, (u16)actor->unk3C + (actor->unk3E + 0x800) + func_800A1DC0() * 4, prim, 0);
+}
 
 void WmSetCalculateAllPartsLighting(FieldModelEntry* model) {
     u8* part;
@@ -4908,7 +8435,122 @@ void WmSetCalculateAllPartsLighting(FieldModelEntry* model) {
     }
 }
 
-INCLUDE_ASM("asm/us/world/nonmatchings/world", WmUpdateModelByAnimationFrame);
+// Poses one model for this frame: the transform, the lighting type by walkmesh and actor type, the bone matrices,
+// the shadow packets of type 12, and the distance fade of the far models.
+void WmUpdateModelByAnimationFrame(FieldModelEntry* model, WorldActor* actor, s16 animId, s16 frame, SVECTOR* rot) {
+    MATRIX m;
+    MATRIX identity;
+    u8* packet;
+    u32* matrixDst;
+    u32* matrixSrc;
+    s32 walkmesh;
+    s32 brightness;
+    u8 actorType;
+
+    packet = (u8*)0x1F800000;
+    actorType = actor != NULL ? actor->actorType : 0xFF;
+    WmSetModelTransformMatrix(model, rot, &m, actorType == WmGetModelIdFromPcEntity());
+    walkmesh = actor != NULL ? actor->walkmesh & 0x1F : 0;
+    model->kawaiType = -1;
+    if ((((0x060400FA >> walkmesh) & 1) && WmGetWmId() != 2 && actorType != 3 && actorType != 0x19) ||
+        actorType == 0x1D) {
+        model->kawaiType = 0xC;
+    }
+    if (actor != NULL && actor->unk5E == 0xC && model->kawaiType <= 0) {
+        WmSetCalculateAllPartsLighting(model);
+    }
+    if (actor != NULL) {
+        actor->unk5E = model->kawaiType;
+    }
+    if (model->kawaiType > 0 && (model->kawaiType == 4 || model->kawaiType == 8 || model->kawaiType == 9 ||
+                                 model->kawaiType == 11 || model->kawaiType == 12)) {
+        identity.m[0][0] = identity.m[1][1] = identity.m[2][2] = 0x1000;
+        identity.t[0] = identity.t[1] = identity.t[2] = 0;
+        identity.m[0][1] = identity.m[0][2] = identity.m[1][0] = identity.m[1][2] = identity.m[2][0] =
+            identity.m[2][1] = 0;
+        *(s32*)0x1F800000 = 3;
+        WmCalculateBoneMatrixes(model, &identity, animId, frame);
+        matrixDst = (u32*)model->partMatrices;
+        matrixSrc = (u32*)&m;
+        matrixDst[0] = matrixSrc[0];
+        matrixDst[1] = matrixSrc[1];
+        matrixDst[2] = matrixSrc[2];
+        matrixDst[3] = matrixSrc[3];
+        matrixDst[4] = matrixSrc[4];
+        matrixDst[5] = matrixSrc[5];
+        matrixDst[6] = matrixSrc[6];
+        matrixDst[7] = matrixSrc[7];
+    } else {
+        *(s32*)0x1F800000 = 3;
+        WmCalculateBoneMatrixes(model, &m, animId, frame);
+    }
+    if (actor != NULL && model->kawaiType == 0xC) {
+        packet[0] = 0;
+        packet[1] = 0;
+        packet[2] = 0;
+        packet[3] = 0;
+        packet[4] = 1;
+        packet[5] = 0;
+        packet[6] = 0;
+        packet[7] = 0;
+        packet[8] = -((actor->pos.vy - actor->unk42 + actor->yOffset) >> 2);
+        packet[9] = -((actor->pos.vy - actor->unk42 + actor->yOffset) >> 2) >> 8;
+        WmUpdateModelPacket(model, packet);
+        packet[0] = 1;
+        packet[1] = 0;
+        packet[2] = 0;
+        packet[3] = 0;
+        packet[4] = 0;
+        packet[5] = 0;
+        packet[6] = 0;
+        packet[7] = 0;
+        packet[8] = 0;
+        packet[9] = 0;
+        WmUpdateModelPacket(model, packet);
+    }
+    if (actorType == 0x11 || actorType == 0x12 || actorType == 0x1A || actorType == 0x1B || actorType == 0x1C ||
+        actorType == 0x1E) {
+        brightness = 0xFF - ((m.t[2] - 0xFA0) >> 3);
+        if (brightness < 0) {
+            brightness = 0;
+        } else if (brightness > 0xFF) {
+            brightness = 0xFF;
+        }
+        packet[0] = 0x20;
+        packet[1] = 0x20;
+        packet[2] = 0x30;
+        packet[3] = brightness;
+        packet[4] = brightness;
+        packet[5] = brightness;
+        packet[6] = 0;
+        packet[7] = 0;
+        packet[8] = 0;
+        packet[9] = 0;
+        packet[10] = 0;
+        packet[11] = 0;
+        packet[12] = 0;
+        packet[13] = 0;
+        packet[14] = 0;
+        packet[15] = 0xF0;
+        packet[16] = 0;
+        packet[17] = 0;
+        packet[18] = 0;
+        packet[19] = 0;
+        packet[20] = 0;
+        packet[21] = 0;
+        packet[22] = 0;
+        packet[23] = 0;
+        packet[24] = 0;
+        packet[25] = 0;
+        packet[26] = 0;
+        packet[27] = 0;
+        packet[28] = 0;
+        packet[29] = 0;
+        WmUpdateModelLighting(model, packet);
+        WmSetGteColourSettings();
+    }
+    WmUpdateModelPacket2(model);
+}
 
 void WmApplyModelLightingById(s16 modelId, s16 lightId) {
     u8* model;
@@ -5120,14 +8762,23 @@ void WmCalculateBonesAndLighting(FieldModelEntry* model) {
     WmSetGteColourSettings();
 }
 
-INCLUDE_ASM("asm/us/world/nonmatchings/world", WmLoadPcCharModelFile);
+void WmLoadPcCharModelFile(s16 modelId) {
+    if (D_80115A60 == 0 && WmAddMutexPriority(2) != 0) {
+        D_80115A48 = 0;
+        SysCdromStartLoadLzs(
+            D_800C74C4[modelId * 2], D_800C74C4[modelId * 2 + 1], (u_long*)0x8014A600, WmPcCharModelLoadFileCallback);
+        SystemCdromReadChain();
+        D_80115A60 = 1;
+    }
+    D_80115A5C = modelId;
+}
 
 void WmLoadPcCharModelIntoMemory(void) {
     FieldModelEntry* model;
 
     WmLoadTexturesToVram((WorldTextureBlock*)(((D_8014A608 >> 2) << 2) + 0x8014A604));
     model = D_8014A610;
-    WmLoadModelPacketAndScale(model, 0x8014FC00, 0);
+    WmLoadModelPacketAndScale(model, WM_PC_MODEL_PACKETS, 0);
     WmCalculateBonesAndLighting(model);
     D_80115A48 = 1;
     D_801159E8[0] = D_801159E8[1] = D_801159E8[2] = -1;
@@ -5150,10 +8801,15 @@ void WmLoadModelPacketsForSet(s16 arg0) {
     FieldModelEntry* model;
     FieldModelPart* parts;
 
-    dst = 0x80117000;
+    dst = WM_SET_MODEL_PACKETS;
     for (i = 0; i < D_8013A800; i++) {
         dst = WmLoadModelPacketAndScale(&D_8013A804[i], dst, i);
     }
+#ifdef PLATFORM_PSYZ
+    if (dst > WM_SET_MODEL_PACKETS + sizeof(g_WmSetModelPackets)) {
+        WARNF("world: the packets of model set %d end at %08X, past their buffer", arg0, dst);
+    }
+#endif
     for (i = 3; i < 32; i++) {
         id = D_800C7114[D_80115A58][i];
         D_801159E8[i] = id;
@@ -5190,6 +8846,10 @@ void WmLoadPackModelsIntoMemory(void) {
     D_80115A50 = 1;
     offset = ((pack->packets >> 2) << 2) + 4;
     D_80115A44 = offset + (s32)pack;
+#ifdef PLATFORM_PSYZ
+    // Native primitives are larger than the PS1 packet area after the pack.
+    D_80115A44 = (s32)g_WmPackModelPackets;
+#endif
     for (i = 32; i < 43; i++) {
         D_801159E8[i] = i - 19;
         if (D_801159E8[i] >= 0 && i >= 41 && i < 43) {
@@ -5261,6 +8921,13 @@ void* WmGetModelDataByModelId(s16 modelId) {
         index = D_801159E8[modelId] - 13;
         if (!D_80115A14[modelId]) {
             model = &D_80115A40->models[index];
+#ifdef PLATFORM_PSYZ
+            if ((u32)(D_80115A44 - (s32)g_WmPackModelPackets) + WmGetModelTotalRenderPacketSize(model) >
+                sizeof(g_WmPackModelPackets)) {
+                WARNF("world: no packet space for pack model %d", modelId);
+                return NULL;
+            }
+#endif
             if ((u32)(WmGetModelTotalRenderPacketSize(model) + D_80115A44) > 0x801BD7FF) {
                 func_800A0B40(8);
             }
@@ -5803,6 +9470,9 @@ s32 func_800B7C7C(void) {
     return scene | (preemptive << 31) | (yuffie << 30);
 }
 
+#ifdef PLATFORM_PSYZ
+void NativeDriveWorldEncounters(void); // FF7_WORLD_ENCOUNTERS=1 (src/pc/drive.c)
+#endif
 static void func_800B832C(void) {
     VECTOR sp10;
     VECTOR sp20;
@@ -5811,6 +9481,9 @@ static void func_800B832C(void) {
     s32 temp_v0;
     s32 battleEncounterProps;
 
+#ifdef PLATFORM_PSYZ
+    NativeDriveWorldEncounters();
+#endif
     temp_a0 = WmGetWmId();
     if (g_FieldState.battlesDisabled == 0 && temp_a0 != 2 && !func_800B2FD0() && func_800A21A4()) {
         temp_s0 = WmGetPcEntityWalkmeshKind();
@@ -6941,7 +10614,27 @@ static void func_800BB8B0(void) {
     D_801163DC = 0;
 }
 
-INCLUDE_ASM("asm/us/world/nonmatchings/world", WmMovePcEntityByDistance);
+void WmMovePcEntityByDistance(s32 distance) {
+    SVECTOR movement;
+    s32 modelId;
+
+    func_800AA238();
+    WmSetPcEntityAsActiveEntity();
+    movement.vx = movement.vy = 0;
+    modelId = WmGetModelIdFromPcEntity();
+    if (modelId == 5 || modelId == 13) {
+        if (distance != 0) {
+            movement.vz = distance;
+        } else {
+            movement.vz = WmIsPcEntityPosNeedRecalculation() ? 100 : 800;
+        }
+        WmRotateVectorByYAngle(&movement, WmGetPcEntityTotalRot());
+    } else {
+        movement.vz = 300;
+        WmRotateVectorByYAngle(&movement, WmGetPcEntityTotalRot() + 0x400);
+    }
+    WmMoveActiveEntity(movement.vx, movement.vz);
+}
 
 void WmScriptPushToStoreStack(u8 arg0) {
     s8* temp_v1;
@@ -7197,9 +10890,147 @@ static s32 func_800BC1AC(void) { return D_801163D4; }
 
 static void func_800BC1BC(s32 arg0) { D_801163EC = arg0; }
 
-INCLUDE_ASM("asm/us/world/nonmatchings/world", WmUiMapCreate);
+void WmUiMapCreate(void) {
+    s32 buffer;
+    s32 i;
+    s32 tpage;
+    s32 color;
+    u8 spriteCode;
+    SPRT_8* sprite;
 
-INCLUDE_ASM("asm/us/world/nonmatchings/world", WmUiMapUpdate);
+    for (buffer = 0; buffer < 2; buffer++) {
+        setPolyFT4(&D_800C7314[buffer]);
+        setcode(&D_800C7314[buffer], 0x2E);
+        D_800C7314[buffer].tpage = GetGraphType() == 1 || GetGraphType() == 2 ? 0x2B : 0x1B;
+        setSprt(&D_800C7364[buffer]);
+        setcode(&D_800C7364[buffer], 0x66);
+        if (GetGraphType() == 1 || GetGraphType() == 2) {
+            tpage = 0x29;
+        } else {
+            tpage = 0x19;
+        }
+        SetDrawMode(&D_801164B0[buffer], 0, 1, tpage, NULL);
+        for (i = 0; i < 6; i++) {
+            sprite = &D_801163F0[buffer][i];
+            color = D_800C73C4[i];
+            setlen(sprite, 3);
+            spriteCode = 0x76;
+            sprite->u0 = 0x84;
+            sprite->clut = 0x7CC8;
+            *(s32*)&sprite->r0 = color;
+            setcode(sprite, spriteCode);
+        }
+        if (GetGraphType() == 1 || GetGraphType() == 2) {
+            tpage = 0x29;
+        } else {
+            tpage = 0x19;
+        }
+        SetDrawMode(&D_801164C8[buffer], 0, 1, tpage, NULL);
+        setPolyG3(&D_800C738C[buffer]);
+        setcode(&D_800C738C[buffer], 0x32);
+        if (GetGraphType() == 1 || GetGraphType() == 2) {
+            tpage = 0xA9;
+        } else {
+            tpage = 0x39;
+        }
+        SetDrawMode(&D_801164E0[buffer], 0, 1, tpage, NULL);
+    }
+    D_801164F8 = D_801164FC = 0;
+    D_80116500 = 8;
+}
+
+extern u8 D_800C73DC[6]; // model id of each map marker; slot 0 is the player
+
+// Places the map markers, the player arrow and the map frame on the mini map.
+void WmUiMapUpdate(s16 angle) {
+    SVECTOR rot;
+    VECTOR trans;
+    VECTOR pos;
+    MATRIX m;
+    SPRT_8* sprite;
+    POLY_G3* arrow;
+    POLY_FT4* frame;
+    SPRT* map;
+    s32 scale;
+    s32 buffer;
+    s32 pcModel;
+    s32 x;
+    s32 y;
+    s32 i;
+    s32 blink;
+
+    if (D_801164F8 >= 2) {
+        return;
+    }
+    scale = D_801164F8 == 1 && WmGetWmId() == 0 ? 24 : 8;
+    D_80116500 = scale;
+    x = 316 - scale * 11;
+    y = 220 - scale * 8;
+    buffer = WmGetCurrRenderBufferId();
+    pcModel = WmGetModelIdFromPcEntity();
+    for (i = 0; i < 6; i++) {
+        if (i == 0) {
+            WmSetPcEntityAsActiveEntity();
+        } else if (D_800C73DC[i] == pcModel || !WmSetActiveEntityWithModelId(D_800C73DC[i])) {
+            continue;
+        }
+        WmGetPosFromActiveEntity(&pos);
+        sprite = &D_801163F0[buffer][i];
+        sprite->x0 = x + ((D_80116500 * pos.vx) >> 15) - 4;
+        sprite->y0 = y + ((D_80116500 * pos.vz) >> 15) - 4;
+        blink = VSync(-1) + i * 4;
+        sprite->v0 = ((blink >> (i != 0)) & 0x10) * (D_80116500 >= 9 ? 2 : 1) + 4;
+        addPrim(D_800BD130, sprite);
+    }
+    addPrim(D_800BD130, &D_801164C8[buffer]);
+    if (func_800A1D04() == 2 || func_800A1D04() == 3) {
+        arrow = &D_800C738C[buffer];
+        WmGetPosFromPcEntity(&pos);
+        arrow->x0 = x + ((D_80116500 * pos.vx) >> 15);
+        arrow->y0 = y + ((D_80116500 * pos.vz) >> 15);
+        rot.vx = rot.vy = 0;
+        rot.vz = angle;
+        RotMatrix(&rot, &m);
+        trans.vx = trans.vy = trans.vz = 0;
+        TransMatrix(&m, &trans);
+        SetRotMatrix(&m);
+        SetTransMatrix(&m);
+        if (D_80116500 == 8) {
+            i = -8;
+        } else {
+            i = -16;
+        }
+        rot.vx = i >> 1;
+        rot.vy = i;
+        gte_ldv0(&rot);
+        gte_rt();
+        gte_stlvnl(&trans);
+        arrow->x1 = arrow->x0 + trans.vx;
+        arrow->y1 = arrow->y0 + trans.vy;
+        rot.vx = -rot.vx;
+        gte_ldv0(&rot);
+        gte_rt();
+        gte_stlvnl(&trans);
+        arrow->x2 = arrow->x0 + trans.vx;
+        arrow->y2 = arrow->y0 + trans.vy;
+        addPrim(D_800BD130, arrow);
+        addPrim(D_800BD130, &D_801164E0[buffer]);
+    }
+    if (D_80116500 == 8) {
+        map = &D_800C7364[buffer];
+        map->x0 = x;
+        map->y0 = y;
+        addPrim(D_800BD130, map);
+        addPrim(D_800BD130, &D_801164B0[buffer]);
+    } else {
+        frame = &D_800C7314[buffer];
+        frame->x3 = frame->x1 = x + D_80116500 * 9;
+        frame->x2 = frame->x0 = x;
+        frame->y3 = frame->y2 = y + D_80116500 * 7;
+        frame->y1 = frame->y0 = y;
+        addPrim(D_800BD130, frame);
+    }
+}
 
 static void WmSetCamMode(s16 arg0) {
     D_801164F8 = arg0;
@@ -7216,10 +11047,600 @@ static void func_800BCA48(void) {
     }
 }
 
+// Retry: 42 versus 45 instructions; zero-load opcodes, GTE macros, registers and scheduling still differ.
+// Handwritten GTE loop (inputs carried in $t4 and $t6, fixed scratchpad registers): retained assembly.
+// It copies the 122 block vertices to the scratchpad and lowers a far vertex by the square of its
+// depth past nearDepth plus its distance from the screen centre.
+#ifndef NON_MATCHINGS
 INCLUDE_ASM("asm/us/world/nonmatchings/world", func_800BCA78);
+#else
+void func_800BCA78(SVECTOR* vertices, s32 nearDepth) {
+    SVECTOR* scratch = (SVECTOR*)0x1F800000;
+    s32 i;
+    s32 depth;
+    s32 screenX;
+    s32 drop;
+    s32 sxy;
 
-INCLUDE_ASM("asm/us/world/nonmatchings/world", func_800BCB2C);
+    // The assembly also clears IR1 and IR3 first; RTPS overwrites both. Its first pass reads an
+    // unset screen X, and adjusts nothing unless nearDepth is negative.
+    depth = 0;
+    screenX = 0;
+    for (i = 0; i < 122; i++) {
+        scratch[i] = vertices[i];
+        gte_ldv0(&vertices[i]);
+        gte_rtps();
+        depth -= nearDepth;
+        if (depth > 0 && i != 0) {
+            screenX = (s16)screenX - 160;
+            if (screenX < 0) {
+                screenX = -screenX;
+            }
+            drop = ((u32)depth >> 6) + ((u32)screenX >> 5);
+            scratch[i - 1].vy -= drop * drop;
+        }
+        gte_stsz(&depth);
+        gte_stsxy2(&sxy);
+        depth >>= 2;
+        screenX = sxy;
+    }
+}
+#endif
 
+// It projects the scratchpad vertices three at a time, in place: each entry becomes screen x, y, depth and two
+// flags that say the point is inside the 320 by 240 screen.
+// Stacked dead code: the dead ifs set the reference counts
+// the register allocator reads; each one left is needed (dropping any one alone breaks the match).
+// Use the straight GTE operations for the triple projection.
+#ifndef PLATFORM_PSYZ
+#undef gte_SetFarColor
+#undef gte_SetGeomScreen
+#undef gte_SetRotMatrix
+#undef gte_SetTransMatrix
+#undef gte_avsz3
+#undef gte_avsz4
+#undef gte_dpcs
+#undef gte_dpct
+#undef gte_ldR11R12
+#undef gte_ldR13R21
+#undef gte_ldR31R32
+#undef gte_ldclmv
+#undef gte_lddp
+#undef gte_ldlv0
+#undef gte_ldrgb
+#undef gte_ldrgb3
+#undef gte_ldv0
+#undef gte_ldv3
+#undef gte_nclip
+#undef gte_op12
+#undef gte_rt
+#undef gte_rtir
+#undef gte_rtps
+#undef gte_rtpt
+#undef gte_rtv0
+#undef gte_rtv0tr
+#undef gte_stclmv
+#undef gte_stflg
+#undef gte_stlvl
+#undef gte_stlvnl
+#undef gte_stopz
+#undef gte_stotz
+#undef gte_strgb
+#undef gte_strgb3
+#undef gte_stsv
+#undef gte_stsxy
+#undef gte_stsxy2
+#undef gte_stsxy3
+#undef gte_stsz
+#undef gte_stsz3
+#undef gte_stszotz
+#endif
+#include <psxsdk/inline_c.h>
+
+typedef struct {
+    s16 x;
+    s16 y;
+    u16 z;
+    u8 insideX;
+    u8 insideY;
+} WmScreenVertex;
+
+void func_800BCB2C(void) {
+    WmScreenVertex* screen = (WmScreenVertex*)0x1F800000;
+    s32 triplesRemaining = 42;
+    u32 firstLessSecond, secondEqualsThird, firstDiffersSecond, firstDiffersThird, firstSecondBits;
+    u32 firstXY;
+    // The target keeps both later coordinates in work registers.
+    GTE_WORK_LOCAL(u32, secondXY, 12);
+    GTE_WORK_LOCAL(u32, thirdXY, 13);
+    u32 firstPacked;
+    u32 screenY;
+
+// Label loop keeps the single scratchpad pointer.
+projectTriple: {
+    gte_ldv3c(screen);
+    triplesRemaining--;
+    firstXY = (u16)(unsigned long)screen;
+    gte_rtpt_b();
+    if (firstXY != 0) {
+        firstXY = *(u32*)&screen[-3].x;
+        secondXY = *(u32*)&screen[-2].x;
+        thirdXY = *(u32*)&screen[-1].x;
+        // Dead conditions.
+        firstLessSecond = firstXY < secondXY;
+        secondEqualsThird = secondXY == thirdXY;
+        firstDiffersSecond = firstXY != secondXY;
+        firstDiffersThird = firstXY != thirdXY;
+        firstSecondBits = firstXY ^ secondXY; // Dead comparison local.
+        // Stacked dead conditions separate the coordinate groups.
+        firstPacked = firstXY;
+        firstXY = (u16)firstXY;
+        // Dead ifs keep the register allocation; screenY is overwritten below.
+        if ((firstLessSecond < 3) | (firstDiffersSecond < 3) | ((u32)triplesRemaining < 3) |
+            ((unsigned long)screen < 3)) {
+            screenY = 0;
+        }
+        if ((firstLessSecond < 4) | (firstDiffersSecond < 4) | ((u32)triplesRemaining < 4) |
+            ((unsigned long)screen < 4)) {
+            screenY = 0;
+        }
+        if ((firstLessSecond < 5) | (firstDiffersSecond < 5) | ((u32)triplesRemaining < 5) |
+            ((unsigned long)screen < 5)) {
+            screenY = 0;
+        }
+        if ((firstLessSecond < 6) | (firstDiffersSecond < 6) | ((u32)triplesRemaining < 6) |
+            ((unsigned long)screen < 6)) {
+            screenY = 0;
+        }
+        if ((firstLessSecond < 7) | (firstDiffersSecond < 7) | ((u32)triplesRemaining < 7) |
+            ((unsigned long)screen < 7)) {
+            screenY = 0;
+        }
+        if ((firstLessSecond < 8) | (firstDiffersSecond < 8) | ((u32)triplesRemaining < 8) |
+            ((unsigned long)screen < 8)) {
+            screenY = 0;
+        }
+        if (firstDiffersSecond < 9) {
+            screenY = 0;
+        }
+        if ((u32)triplesRemaining < 9) {
+            screenY = 0;
+        }
+        if ((unsigned long)screen < 9) {
+            screenY = 0;
+        }
+        if (firstDiffersSecond < 10) {
+            screenY = 0;
+        }
+        if ((u32)triplesRemaining < 10) {
+            screenY = 0;
+        }
+        if ((unsigned long)screen < 10) {
+            screenY = 0;
+        }
+        // Dead ifs keep the register allocation; screenY is overwritten below.
+        if ((firstSecondBits < 1) | (firstSecondBits < 2) | (firstSecondBits < 3) | (firstSecondBits < 4) |
+            (firstSecondBits < 5) | (firstSecondBits < 6) | (firstSecondBits < 7) | (firstSecondBits < 8) |
+            (firstSecondBits < 9) | (firstSecondBits < 10) | (firstSecondBits < 11) | (firstSecondBits < 12) |
+            (firstSecondBits < 13) | (firstSecondBits < 14) | (firstSecondBits < 15) | (firstSecondBits < 16) |
+            (firstSecondBits < 17) | (firstSecondBits < 18) | (firstSecondBits < 19) | (firstSecondBits < 20)) {
+            screenY = 0;
+        }
+        if ((u32)triplesRemaining < 11) {
+            screenY = 0;
+        }
+        if ((u32)triplesRemaining < 12) {
+            screenY = 0;
+        }
+        if ((u32)triplesRemaining < 13) {
+            screenY = 0;
+        }
+        if ((u32)triplesRemaining < 14) {
+            screenY = 0;
+        }
+        screenY = firstPacked >> 16;
+        firstXY = firstXY < 320;
+        screenY = screenY < 240;
+        screen[-3].insideX = firstXY;
+        screen[-3].insideY = screenY;
+        // Dead ifs keep the register allocation; firstXY is no longer needed.
+        if ((firstLessSecond < 1) | (firstDiffersSecond < 1) | ((u32)triplesRemaining < 1) |
+            ((unsigned long)screen < 1)) {
+            firstXY = 0;
+        }
+        if ((firstLessSecond < 2) | (firstDiffersSecond < 2) | ((u32)triplesRemaining < 2) |
+            ((unsigned long)screen < 2)) {
+            firstXY = 0;
+        }
+        if ((firstLessSecond < 3) | (firstDiffersSecond < 3) | ((u32)triplesRemaining < 3) |
+            ((unsigned long)screen < 3)) {
+            firstXY = 0;
+        }
+        if ((firstLessSecond < 4) | (firstDiffersSecond < 4) | ((u32)triplesRemaining < 4) |
+            ((unsigned long)screen < 4)) {
+            firstXY = 0;
+        }
+        if ((firstLessSecond < 5) | (firstDiffersSecond < 5) | ((u32)triplesRemaining < 5) |
+            ((unsigned long)screen < 5)) {
+            firstXY = 0;
+        }
+        if ((firstLessSecond < 6) | (firstDiffersSecond < 6) | ((u32)triplesRemaining < 6) |
+            ((unsigned long)screen < 6)) {
+            firstXY = 0;
+        }
+        if ((firstLessSecond < 7) | (firstDiffersSecond < 7) | ((u32)triplesRemaining < 7) |
+            ((unsigned long)screen < 7)) {
+            firstXY = 0;
+        }
+        if ((firstLessSecond < 8) | (firstDiffersSecond < 8) | ((u32)triplesRemaining < 8) |
+            ((unsigned long)screen < 8)) {
+            firstXY = 0;
+        }
+        if ((u32)triplesRemaining < 9) {
+            firstXY = 0;
+        }
+        if (firstLessSecond < 14) {
+            firstXY = 0;
+        }
+        if (firstDiffersSecond < 14) {
+            firstXY = 0;
+        }
+        if (firstLessSecond < 15) {
+            firstXY = 0;
+        }
+        if (firstDiffersSecond < 15) {
+            firstXY = 0;
+        }
+        if (firstLessSecond < 16) {
+            firstXY = 0;
+        }
+        if (firstDiffersSecond < 16) {
+            firstXY = 0;
+        }
+        if (firstLessSecond < 17) {
+            firstXY = 0;
+        }
+        if (firstDiffersSecond < 17) {
+            firstXY = 0;
+        }
+        if (firstLessSecond < 18) {
+            firstXY = 0;
+        }
+        if (firstDiffersSecond < 18) {
+            firstXY = 0;
+        }
+        if (firstLessSecond < 19) {
+            firstXY = 0;
+        }
+        if (firstDiffersSecond < 19) {
+            firstXY = 0;
+        }
+        if (firstLessSecond < 20) {
+            firstXY = 0;
+        }
+        if (firstDiffersSecond < 20) {
+            firstXY = 0;
+        }
+        // Dead comparisons after the first vertex.
+        if (firstLessSecond < 21) {
+            firstXY = 0;
+        }
+        if (firstDiffersSecond < 21) {
+            firstXY = 0;
+        }
+        if (firstLessSecond < 22) {
+            firstXY = 0;
+        }
+        if (firstDiffersSecond < 22) {
+            firstXY = 0;
+        }
+        if (firstLessSecond < 23) {
+            firstXY = 0;
+        }
+        if (firstDiffersSecond < 23) {
+            firstXY = 0;
+        }
+        if (firstLessSecond < 24) {
+            firstXY = 0;
+        }
+        if (firstDiffersSecond < 24) {
+            firstXY = 0;
+        }
+        if (firstLessSecond < 25) {
+            firstXY = 0;
+        }
+        if (firstDiffersSecond < 25) {
+            firstXY = 0;
+        }
+        if (firstLessSecond < 26) {
+            firstXY = 0;
+        }
+        if (firstDiffersSecond < 26) {
+            firstXY = 0;
+        }
+        if (firstLessSecond < 27) {
+            firstXY = 0;
+        }
+        if (firstDiffersSecond < 27) {
+            firstXY = 0;
+        }
+        if (firstLessSecond < 28) {
+            firstXY = 0;
+        }
+        if (firstDiffersSecond < 28) {
+            firstXY = 0;
+        }
+        if (firstLessSecond < 29) {
+            firstXY = 0;
+        }
+        if (firstDiffersSecond < 29) {
+            firstXY = 0;
+        }
+        if (firstLessSecond < 30) {
+            firstXY = 0;
+        }
+        if (firstDiffersSecond < 30) {
+            firstXY = 0;
+        }
+        if ((firstDiffersSecond < 31) | (firstDiffersSecond < 32) | (firstDiffersSecond < 33) |
+            (firstDiffersSecond < 34) | (firstDiffersSecond < 35)) {
+            firstXY = 0;
+        }
+        if ((firstDiffersSecond < 36) | (firstDiffersSecond < 37) | (firstDiffersSecond < 38) |
+            (firstDiffersSecond < 39) | (firstDiffersSecond < 40)) {
+            firstXY = 0;
+        }
+        if ((firstDiffersSecond < 41) | (firstDiffersSecond < 42) | (firstDiffersSecond < 43) |
+            (firstDiffersSecond < 44) | (firstDiffersSecond < 45)) {
+            firstXY = 0;
+        }
+        if ((firstDiffersSecond < 46) | (firstDiffersSecond < 47) | (firstDiffersSecond < 48) |
+            (firstDiffersSecond < 49) | (firstDiffersSecond < 50)) {
+            firstXY = 0;
+        }
+        if ((firstDiffersSecond < 51) | (firstDiffersSecond < 52) | (firstDiffersSecond < 53) |
+            (firstDiffersSecond < 54) | (firstDiffersSecond < 55)) {
+            firstXY = 0;
+        }
+        if ((firstDiffersSecond < 56) | (firstDiffersSecond < 57) | (firstDiffersSecond < 58) |
+            (firstDiffersSecond < 59) | (firstDiffersSecond < 60)) {
+            firstXY = 0;
+        }
+        if ((firstDiffersSecond < 61) | (firstDiffersSecond < 62) | (firstDiffersSecond < 63) |
+            (firstDiffersSecond < 64) | (firstDiffersSecond < 65)) {
+            firstXY = 0;
+        }
+        if ((firstDiffersSecond < 66) | (firstDiffersSecond < 67) | (firstDiffersSecond < 68) |
+            (firstDiffersSecond < 69) | (firstDiffersSecond < 70)) {
+            firstXY = 0;
+        }
+        if ((firstDiffersSecond < 71) | (firstDiffersSecond < 72) | (firstDiffersSecond < 73) |
+            (firstDiffersSecond < 74) | (firstDiffersSecond < 75)) {
+            firstXY = 0;
+        }
+        if ((firstDiffersSecond < 76) | (firstDiffersSecond < 77) | (firstDiffersSecond < 78) |
+            (firstDiffersSecond < 79) | (firstDiffersSecond < 80)) {
+            firstXY = 0;
+        }
+        // Dead comparison checks.
+        if ((firstSecondBits < 1) | (firstSecondBits < 2) | (firstSecondBits < 3) | (firstSecondBits < 4) |
+            (firstSecondBits < 5) | (firstSecondBits < 6) | (firstSecondBits < 7) | (firstSecondBits < 8) |
+            (firstSecondBits < 9) | (firstSecondBits < 10) | (firstSecondBits < 11) | (firstSecondBits < 12) |
+            (firstSecondBits < 13) | (firstSecondBits < 14) | (firstSecondBits < 15) | (firstSecondBits < 16) |
+            (firstSecondBits < 17) | (firstSecondBits < 18) | (firstSecondBits < 19) | (firstSecondBits < 20)) {
+            firstXY = 0;
+        }
+        if ((u32)triplesRemaining < 11) {
+            firstXY = 0;
+        }
+        if ((u32)triplesRemaining < 12) {
+            firstXY = 0;
+        }
+        if ((u32)triplesRemaining < 13) {
+            firstXY = 0;
+        }
+        if ((u32)triplesRemaining < 14) {
+            firstXY = 0;
+        }
+        if (firstLessSecond < secondXY) {
+            firstXY = 0;
+        }
+        if (firstLessSecond < secondEqualsThird) {
+            firstXY = 0;
+        }
+        if (firstLessSecond < firstDiffersSecond) {
+            firstXY = 0;
+        }
+        if (firstLessSecond < firstDiffersThird) {
+            firstXY = 0;
+        }
+        // Dead store between the first and second vertices.
+        if (screenY) {
+            firstXY = 0;
+        }
+        screenY = secondXY;
+        secondXY = (u16)secondXY;
+        screenY >>= 16;
+        secondXY = secondXY < 320;
+        screenY = screenY < 240;
+        screen[-2].insideX = secondXY;
+        screen[-2].insideY = screenY;
+        // Dead store between the second and third vertices.
+        if (screenY) {
+            secondXY = 0;
+        }
+        screenY = thirdXY;
+        thirdXY = (u16)thirdXY;
+        screenY >>= 16;
+        thirdXY = thirdXY < 320;
+        screenY = screenY < 240;
+        screen[-1].insideX = thirdXY;
+        screen[-1].insideY = screenY;
+    }
+    gte_stsxyz3c(screen);
+    screen += 3;
+}
+    if (triplesRemaining > 0) {
+        goto projectTriple;
+    }
+}
+
+// Handwritten assembly: no stack frame, the loop state in $t0-$t9, a `bgez $zero` jump and nop padding.
+// It fills the POLY_GT3 buffer of a block with its visible triangles: screen positions from the
+// scratchpad (func_800BCB2C), colours from the vertex normals (NCT), the CLUT row from the depth fog
+// and the OT entry from the deepest vertex. A triangle that is near and covers the point (160, 160)
+// sets D_800BD13C. The loop runs once before it tests `end`, as the assembly does. The assembly links
+// the OT entry by hand and assumes its top byte is 0, as ClearOTagR leaves it; addPrim gives the same.
+#ifndef NON_MATCHINGS
 INCLUDE_ASM("asm/us/world/nonmatchings/world", func_800BCBE8);
+#else
+#ifndef gte_nct
+#ifdef PLATFORM_PSYZ
+#define gte_nct() Psyz_GteCommand(0x00D80420)
+#else
+// The SDK form, as include/psxsdk/inline_c.h has it.
+#define gte_nct() __asm__ volatile("nop;nop;.word 0x4AD80420")
+#endif
+#endif
 
+void func_800BCBE8(WorldTriangle* tris, WorldTriangle* end, SVECTOR* norms, u32* prims) {
+    WmScreenVertex* screen = (WmScreenVertex*)0x1F800000;
+    WorldTriangle* tri;
+    WmScreenVertex* a;
+    WmScreenVertex* b;
+    WmScreenVertex* c;
+    POLY_GT3* prim;
+    s32 i0;
+    s32 i1;
+    s32 i2;
+    s32 opz;
+    s32 maxZ;
+    s32 fog;
+    s32 depth;
+    u32 tex;
+
+    prim = (POLY_GT3*)prims;
+    tri = tris;
+    do {
+        i0 = tri->vert[0] & 0x7F;
+        i1 = tri->vert[1] & 0x7F;
+        i2 = tri->vert[2] & 0x7F;
+        a = &screen[i0];
+        b = &screen[i1];
+        c = &screen[i2];
+        gte_ldsxy3(*(u32*)&a->x, *(u32*)&b->x, *(u32*)&c->x);
+        gte_nclip();
+        // Off screen: no vertex inside the screen width, or none inside its height.
+        if (!(a->insideX | b->insideX | c->insideX) || !(a->insideY | b->insideY | c->insideY)) {
+            continue;
+        }
+        gte_stopz(&opz);
+        if (D_800BD144 != 0 && D_800BD144 == (s32)tri) {
+            D_800BD144 = 0;
+        }
+        if (opz < 0) {
+            continue;
+        }
+        if (a->z < b->z) {
+            maxZ = b->z < c->z ? c->z : b->z;
+        } else {
+            maxZ = a->z < c->z ? c->z : a->z;
+        }
+        gte_ldrgb(&prim->r0);
+        gte_ldv3(&norms[i0], &norms[i1], &norms[i2]);
+        if (maxZ <= D_800BD134 && (a->x < 160 || b->x < 160 || c->x < 160) &&
+            (a->x > 160 || b->x > 160 || c->x > 160) && (a->y < 160 || b->y < 160 || c->y < 160) &&
+            (a->y > 160 || b->y > 160 || c->y > 160)) {
+            D_800BD13C = 1;
+        }
+        gte_stsxy3(&prim->x0, &prim->x1, &prim->x2);
+        gte_nct();
+        fog = 0;
+        if (D_800BD138 != 0) {
+            depth = maxZ - D_800BD138;
+            if (depth > 0) {
+                fog = (depth >> 3) & 0xFFC0;
+                if (fog > 0x3C0) {
+                    fog = 0x3C0;
+                }
+            }
+        }
+        tex = D_800BD148[tri->textureAndLocationAndFlags & 0x1FF];
+        prim->u0 = tri->u0;
+        prim->v0 = tri->v0;
+        prim->clut = tex + fog;
+        prim->u1 = tri->u1;
+        prim->v1 = tri->v1;
+        prim->tpage = tex >> 16;
+        prim->u2 = tri->u2;
+        prim->v2 = tri->v2;
+        prim->pad2 = tri->textureAndLocationAndFlags;
+        addPrim(&D_800BD130[maxZ >> 4], prim);
+        gte_strgb3(&prim->r0, &prim->r1, &prim->r2);
+        prim++;
+    } while (++tri < end);
+}
+#endif
+
+// Handwritten GTE pipeline: retained assembly; native C preserves signed inputs and MAC wrapping.
+// Its three bgtz exits go to func_800BD124 (return 0), the first code in the world_unk
+// segment: the tail of this routine, not a C function.
+#ifndef NON_MATCHINGS
 INCLUDE_ASM("asm/us/world/nonmatchings/world", func_800BCECC);
+#else
+s32 func_800BCECC(WorldTriangle* tri, SVECTOR* point, s32* height) {
+    SVECTOR* vertices = (SVECTOR*)0x1F800000;
+    SVECTOR* a;
+    SVECTOR* b;
+    SVECTOR* c;
+    SVECTOR* start;
+    SVECTOR* end;
+    s32 i;
+    s32 dx;
+    s32 dz;
+    s32 px;
+    s32 pz;
+    s32 cross;
+    SVECTOR ab;
+    SVECTOR ac;
+    s32 normalX;
+    s32 normalY;
+    s32 normalZ;
+    s32 numerator;
+
+    a = &vertices[tri->vert[0] & 0x7F];
+    b = &vertices[tri->vert[1] & 0x7F];
+    c = &vertices[tri->vert[2] & 0x7F];
+    for (i = 0; i < 3; i++) {
+        start = i == 0 ? a : i == 1 ? b : c;
+        end = i == 0 ? b : i == 1 ? c : a;
+        dx = (s16)(end->vx - start->vx);
+        dz = (s16)(end->vz - start->vz);
+        px = (s16)(point->vx - start->vx);
+        pz = (s16)(point->vz - start->vz);
+        cross = (u32)(dz * px) - (u32)(dx * pz);
+        if (cross > 0) {
+            return 0;
+        }
+    }
+    ab.vx = b->vx - a->vx;
+    ab.vy = b->vy - a->vy;
+    ab.vz = b->vz - a->vz;
+    ac.vx = c->vx - a->vx;
+    ac.vy = c->vy - a->vy;
+    ac.vz = c->vz - a->vz;
+    normalX = (u32)(ab.vy * ac.vz) - (u32)(ab.vz * ac.vy);
+    normalY = (u32)(ab.vz * ac.vx) - (u32)(ab.vx * ac.vz);
+    normalZ = (u32)(ab.vx * ac.vy) - (u32)(ab.vy * ac.vx);
+    normalY >>= 8;
+    if (normalY != 0) {
+        normalX >>= 8;
+        normalZ >>= 8;
+        numerator = (u32)normalY * a->vy + (u32)normalX * (a->vx - point->vx) + (u32)normalZ * (a->vz - point->vz);
+        *height = (long long)numerator / normalY;
+    } else {
+        *height = (a->vy + b->vy + c->vy) / 3;
+    }
+    return 1;
+}
+#endif

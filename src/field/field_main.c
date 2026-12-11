@@ -194,6 +194,7 @@ void FIELD_Main(void) {
             }
         }
         while (D_80095DD4) {
+            WAIT_VSYNC_CALLBACK();
         }
         while (DrawSync(1)) {
         }

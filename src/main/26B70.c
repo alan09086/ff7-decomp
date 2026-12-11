@@ -44,7 +44,7 @@ void SysMenuSetDrawenv(DRAWENV* src, RECT* rect) {
     env.tpage = 0x1F | 0x20; // 0x1F:last tpage, 0x20:8bpp
     SetDrawEnv(g_PolyPtr.poly, &env);
     AddPrim(g_CurrentOT, g_PolyPtr.poly);
-    g_PolyPtr.poly = (u8*)g_PolyPtr.poly + 0x40;
+    g_PolyPtr.poly = (u8*)g_PolyPtr.poly + sizeof(DR_ENV);
 }
 
 void SysMenuUnkNoop(s32 arg0) {}
@@ -459,7 +459,25 @@ void SysMenuDrawProgressBar(s16 x, s16 y, s16 w, s16 h, u8 r, u8 g, u8 b) {
     AddPrim(g_CurrentOT, g_PolyPtr.polyg4++);
 }
 
-INCLUDE_ASM("asm/us/main/nonmatchings/26B70", func_80028930);
+void SysMenuDrawReelShade(s16 x, s16 y, s16 w, s16 h) {
+    SetPolyG4(g_PolyPtr.polyg4);
+    SetSemiTrans(g_PolyPtr.polyg4, 1);
+    setXYWH(g_PolyPtr.polyg4, x, y, w, h / 3);
+    setRGB0(g_PolyPtr.polyg4, 0xFF, 0xFF, 0xFF);
+    setRGB1(g_PolyPtr.polyg4, 0xFF, 0xFF, 0xFF);
+    setRGB2(g_PolyPtr.polyg4, 0, 0, 0);
+    setRGB3(g_PolyPtr.polyg4, 0, 0, 0);
+    AddPrim(g_CurrentOT, g_PolyPtr.polyg4++);
+
+    SetPolyG4(g_PolyPtr.polyg4);
+    SetSemiTrans(g_PolyPtr.polyg4, 1);
+    setXYWH(g_PolyPtr.polyg4, x, y + h - h / 3, w, h / 3);
+    setRGB0(g_PolyPtr.polyg4, 0, 0, 0);
+    setRGB1(g_PolyPtr.polyg4, 0, 0, 0);
+    setRGB2(g_PolyPtr.polyg4, 0xFF, 0xFF, 0xFF);
+    setRGB3(g_PolyPtr.polyg4, 0xFF, 0xFF, 0xFF);
+    AddPrim(g_CurrentOT, g_PolyPtr.polyg4++);
+}
 
 void SysMenuDrawTexturedRect(s16 x, s16 y, u8 u, u8 v, s16 w, s16 h, s16 clutY, s16 semiTrans) {
     setSprt(g_PolyPtr.sprt);
@@ -475,6 +493,88 @@ void SysMenuDrawTexturedRect(s16 x, s16 y, u8 u, u8 v, s16 w, s16 h, s16 clutY, 
     g_PolyPtr.sprt++;
 }
 
-INCLUDE_ASM("asm/us/main/nonmatchings/26B70", SysMenuDrawDigitsWithoutLeadingZeroes);
+void SysMenuDrawDigitsWithoutLeadingZeroes(s16 x, s16 y, s32 value, u8 digits, u8 color) {
+    u32 divisor;
+    s16 leading;
+    s16 i;
+    u32 digit;
+    u32 rest;
 
-INCLUDE_ASM("asm/us/main/nonmatchings/26B70", SysMenuDrawDigitsWithLeadingZeroes);
+    divisor = 1;
+    leading = 1;
+    for (i = 1; i < digits; i++) {
+        divisor *= 10;
+    }
+    rest = value;
+    if (digits == 3 && rest >= 1000) {
+        rest = 999;
+    }
+    for (i = 1; i < digits; i++) {
+        setSprt(g_PolyPtr.sprt);
+        SetShadeTex(g_PolyPtr.sprt, 1);
+        digit = rest / divisor;
+        g_PolyPtr.sprt->x0 = x + (i - 1) * 7;
+        g_PolyPtr.sprt->y0 = y;
+        g_PolyPtr.sprt->u0 = digit * 8 + 0x88;
+        g_PolyPtr.sprt->v0 = 0;
+        g_PolyPtr.sprt->w = 7;
+        g_PolyPtr.sprt->h = 8;
+        g_PolyPtr.sprt->clut = GetClut(0x100, color + 0x1E0);
+        if (!leading || digit) {
+            leading = 0;
+            AddPrim(g_CurrentOT, g_PolyPtr.sprt);
+            g_PolyPtr.sprt++;
+        }
+        rest %= divisor;
+        divisor /= 10;
+    }
+    setSprt(g_PolyPtr.sprt);
+    SetShadeTex(g_PolyPtr.sprt, 1);
+    g_PolyPtr.sprt->x0 = x + (digits - 1) * 7;
+    g_PolyPtr.sprt->y0 = y;
+    g_PolyPtr.sprt->u0 = rest * 8 + 0x88;
+    g_PolyPtr.sprt->v0 = 0;
+    g_PolyPtr.sprt->w = 7;
+    g_PolyPtr.sprt->h = 8;
+    g_PolyPtr.sprt->clut = GetClut(0x100, color + 0x1E0);
+    AddPrim(g_CurrentOT, g_PolyPtr.sprt);
+    g_PolyPtr.sprt++;
+}
+
+void SysMenuDrawDigitsWithLeadingZeroes(s16 x, s16 y, s32 value, u8 digits, u8 color) {
+    u32 divisor;
+    s16 i;
+    u32 rest;
+
+    divisor = 1;
+    for (i = 1; i < digits; i++) {
+        divisor *= 10;
+    }
+    rest = value;
+    for (i = 1; i < digits; i++) {
+        setSprt(g_PolyPtr.sprt);
+        SetShadeTex(g_PolyPtr.sprt, 1);
+        g_PolyPtr.sprt->x0 = x + (i - 1) * 7;
+        g_PolyPtr.sprt->y0 = y;
+        g_PolyPtr.sprt->u0 = rest / divisor * 8 + 0x88;
+        g_PolyPtr.sprt->v0 = 0;
+        g_PolyPtr.sprt->w = 7;
+        g_PolyPtr.sprt->h = 8;
+        g_PolyPtr.sprt->clut = GetClut(0x100, color + 0x1E0);
+        AddPrim(g_CurrentOT, g_PolyPtr.sprt);
+        g_PolyPtr.sprt++;
+        rest %= divisor;
+        divisor /= 10;
+    }
+    setSprt(g_PolyPtr.sprt);
+    SetShadeTex(g_PolyPtr.sprt, 1);
+    g_PolyPtr.sprt->x0 = x + (digits - 1) * 7;
+    g_PolyPtr.sprt->y0 = y;
+    g_PolyPtr.sprt->u0 = rest * 8 + 0x88;
+    g_PolyPtr.sprt->v0 = 0;
+    g_PolyPtr.sprt->w = 7;
+    g_PolyPtr.sprt->h = 8;
+    g_PolyPtr.sprt->clut = GetClut(0x100, color + 0x1E0);
+    AddPrim(g_CurrentOT, g_PolyPtr.sprt);
+    g_PolyPtr.sprt++;
+}

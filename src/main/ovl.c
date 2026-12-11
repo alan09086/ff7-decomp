@@ -1,5 +1,11 @@
 #include <game.h>
 
+// The menu overlay entry points by overlay id (D_80048F60): the init function
+// and the per-frame function. On the PS1 every overlay loads at 0x801D0000,
+// so the tables hold addresses of whichever overlay is loaded. Natively each
+// overlay is its own C, and an overlay that is not in the native build yet
+// gets a fallback that returns to the main menu (src/pc/stubs.c).
+#ifndef PLATFORM_PSYZ
 void SysMenuInitInput();
 void func_801D0000();
 void func_801D069C();
@@ -14,15 +20,86 @@ void* D_800493A8[] = {
 
 void SysMenuDrawMainMenu();
 void func_801D00C4();
+void func_801D042C();
 void func_801D080C();
 void SAVEMENU_HandleSave();
 void* D_800493FC[] = {
     SysMenuDrawMainMenu, (void*)0x801D0E80, (void*)0x801D0490, (void*)0x801D6C2C, (void*)0x801D0BD0,
-    (void*)0x801D167C,   func_801D00C4,     (void*)0x801D042C, func_801D080C,     (void*)0x801D0E94,
+    (void*)0x801D167C,   func_801D00C4,     func_801D042C,     func_801D080C,     (void*)0x801D0E94,
     SAVEMENU_HandleSave, (void*)0x801D0250, func_801D00C4,     (void*)0x801D0E80, (void*)0x801D0E80,
     (void*)0x801D0BD0,   (void*)0x801D0E80, (void*)0x801D0E80, (void*)0x801D0E80, (void*)0x801D0E80,
     (void*)0x801D0E80,
 };
+#else
+void SysMenuInitInput();
+void SysMenuDrawMainMenu();
+void NativeMenuMissingInit();
+void NativeMenuMissingFrame(s32 frame);
+void func_801D0BD0();          // eqipmenu
+void func_801D6C2C();          // eqipmenu
+void func_801D0574();          // eqipmenu
+void func_801D3CB0();          // eqipmenu
+void ITEMMENU_Main();          // itemmenu
+void ITEMMENU_Init();          // itemmenu
+void func_801D0E94();          // formmenu
+void func_801D0C1C();          // formmenu
+void func_801D0490();          // mgicmenu
+void func_801D0164();          // mgicmenu
+void func_801D0250();          // patymenu
+void func_801D0198();          // patymenu
+void func_801D167C();          // statmenu
+void func_801D0040();          // statmenu
+void CHNGMENU_func_801D00C4(); // chngmenu
+void CHNGMENU_func_801D0000(); // chngmenu
+void func_801D0000();          // bginmenu
+void func_801D00C4();
+void func_801D006C(); // limtmenu
+void func_801D042C();
+void func_801D069C(); // cnfgmenu
+void func_801D080C();
+void func_801D05C0(); // savemenu
+void SAVEMENU_HandleSave();
+void* D_800493A8[] = {
+    SysMenuInitInput,       // 0 the main menu
+    ITEMMENU_Init,          // 1 itemmenu
+    func_801D0164,          // 2 mgicmenu
+    func_801D3CB0,          // 3 eqipmenu, materia
+    func_801D0574,          // 4 eqipmenu, equipment
+    func_801D0040,          // 5 statmenu
+    CHNGMENU_func_801D0000, // 6 chngmenu
+    func_801D006C,          // 7 limtmenu
+    func_801D069C,          // 8 cnfgmenu
+    func_801D0C1C,          // 9 formmenu
+    func_801D05C0,          // 10 savemenu
+    func_801D0198,          // 11 patymenu
+    func_801D0000,          // 12 bginmenu
+    NativeMenuMissingInit,  // 13 namemenu (NAMEMENU_Main is called directly)
+    NativeMenuMissingInit,  // 14 formmenu, event
+    NativeMenuMissingInit,  // 15 shopmenu
+    NativeMenuMissingInit,  // 16 savemenu, title
+    NativeMenuMissingInit,  NativeMenuMissingInit, NativeMenuMissingInit, NativeMenuMissingInit,
+};
+void* D_800493FC[] = {
+    SysMenuDrawMainMenu,    // 0 the main menu
+    ITEMMENU_Main,          // 1 itemmenu
+    func_801D0490,          // 2 mgicmenu
+    func_801D6C2C,          // 3 eqipmenu, materia
+    func_801D0BD0,          // 4 eqipmenu, equipment
+    func_801D167C,          // 5 statmenu
+    CHNGMENU_func_801D00C4, // 6 chngmenu
+    func_801D042C,          // 7 limtmenu
+    func_801D080C,          // 8 cnfgmenu
+    func_801D0E94,          // 9 formmenu
+    SAVEMENU_HandleSave,    // 10 savemenu
+    func_801D0250,          // 11 patymenu
+    func_801D00C4,          // 12 bginmenu
+    NativeMenuMissingFrame, // 13 namemenu
+    NativeMenuMissingFrame, // 14 formmenu, event
+    NativeMenuMissingFrame, // 15 shopmenu
+    NativeMenuMissingFrame, // 16 savemenu, title
+    NativeMenuMissingFrame, NativeMenuMissingFrame, NativeMenuMissingFrame, NativeMenuMissingFrame,
+};
+#endif
 
 // main menu entry ids, in the order they are drawn
 u8 D_80049450[] = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11};

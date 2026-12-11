@@ -206,6 +206,13 @@ extern u8 g_HighwayKawaiBufferIndex[4];
     gte_ldcv(col);                                                                                                     \
     gte_gpl0()
 
+#ifdef PLATFORM_PSYZ
+// Native tags hold the full link, not a 24-bit address.
+#define MODEL_PRIM_LINKED(prim) (getaddr(prim) != 0)
+#else
+#define MODEL_PRIM_LINKED(prim) (*(u32*)(prim) << 8)
+#endif
+
 void func_800B2F2C(FieldModelPart* part, s16 r, s16 g, s16 b) {
     u8* pkt;
     u8* poly;
@@ -310,7 +317,7 @@ void func_800B2F2C(FieldModelPart* part, s16 r, s16 g, s16 b) {
         counts = *(u32*)&part->polyGT4Count;
         n = counts & 0xFF;
         for (i = 0; i < n; i++, pkt += sizeof(POLY_GT4), poly += 0x18) {
-            if (*(u32*)pkt << 8) {
+            if (MODEL_PRIM_LINKED(pkt)) {
                 code = ((POLY_GT4*)pkt)->code;
                 LIGHT_VERTEX(cr, cg, cb, poly + 4);
                 LIGHT_VERTEX(cr, cg, cb, poly + 8);
@@ -325,7 +332,7 @@ void func_800B2F2C(FieldModelPart* part, s16 r, s16 g, s16 b) {
         }
         n = (counts & 0xFF00) >> 8;
         for (i = 0; i < n; i++, pkt += sizeof(POLY_GT3), poly += 0x14) {
-            if (*(u32*)pkt << 8) {
+            if (MODEL_PRIM_LINKED(pkt)) {
                 code = ((POLY_GT3*)pkt)->code;
                 LIGHT_VERTEX(cr, cg, cb, poly + 4);
                 LIGHT_VERTEX(cr, cg, cb, poly + 8);
@@ -338,7 +345,7 @@ void func_800B2F2C(FieldModelPart* part, s16 r, s16 g, s16 b) {
         }
         n = (counts >> 16) & 0xFF;
         for (i = 0; i < n; i++, pkt += sizeof(POLY_FT4), poly += 0xC) {
-            if (*(u32*)pkt << 8) {
+            if (MODEL_PRIM_LINKED(pkt)) {
                 code = ((POLY_FT4*)pkt)->code;
                 LIGHT_VERTEX(cr, cg, cb, poly + 4);
                 gte_strgb2(&((POLY_FT4*)pkt)->r0);
@@ -347,7 +354,7 @@ void func_800B2F2C(FieldModelPart* part, s16 r, s16 g, s16 b) {
         }
         n = counts >> 24;
         for (i = 0; i < n; i++, pkt += sizeof(POLY_FT3), poly += 0xC) {
-            if (*(u32*)pkt << 8) {
+            if (MODEL_PRIM_LINKED(pkt)) {
                 code = ((POLY_FT3*)pkt)->code;
                 LIGHT_VERTEX(cr, cg, cb, poly + 4);
                 gte_strgb2(&((POLY_FT3*)pkt)->r0);
@@ -357,7 +364,7 @@ void func_800B2F2C(FieldModelPart* part, s16 r, s16 g, s16 b) {
         counts = *(u32*)&part->polyF3Count;
         n = counts & 0xFF;
         for (i = 0; i < n; i++, pkt += sizeof(POLY_F3), poly += 0x8) {
-            if (*(u32*)pkt << 8) {
+            if (MODEL_PRIM_LINKED(pkt)) {
                 code = ((POLY_F3*)pkt)->code;
                 LIGHT_VERTEX(cr, cg, cb, poly + 4);
                 gte_strgb2(&((POLY_F3*)pkt)->r0);
@@ -366,7 +373,7 @@ void func_800B2F2C(FieldModelPart* part, s16 r, s16 g, s16 b) {
         }
         n = (counts & 0xFF00) >> 8;
         for (i = 0; i < n; i++, pkt += sizeof(POLY_F4), poly += 0x8) {
-            if (*(u32*)pkt << 8) {
+            if (MODEL_PRIM_LINKED(pkt)) {
                 code = ((POLY_F4*)pkt)->code;
                 LIGHT_VERTEX(cr, cg, cb, poly + 4);
                 gte_strgb2(&((POLY_F4*)pkt)->r0);
@@ -375,7 +382,7 @@ void func_800B2F2C(FieldModelPart* part, s16 r, s16 g, s16 b) {
         }
         n = (counts >> 16) & 0xFF;
         for (i = 0; i < n; i++, pkt += sizeof(POLY_G3), poly += 0x10) {
-            if (*(u32*)pkt << 8) {
+            if (MODEL_PRIM_LINKED(pkt)) {
                 code = ((POLY_G3*)pkt)->code;
                 LIGHT_VERTEX(cr, cg, cb, poly + 4);
                 LIGHT_VERTEX(cr, cg, cb, poly + 8);
@@ -388,7 +395,7 @@ void func_800B2F2C(FieldModelPart* part, s16 r, s16 g, s16 b) {
         }
         n = counts >> 24;
         for (i = 0; i < n; i++, pkt += sizeof(POLY_G4), poly += 0x14) {
-            if (*(u32*)pkt << 8) {
+            if (MODEL_PRIM_LINKED(pkt)) {
                 code = ((POLY_G4*)pkt)->code;
                 LIGHT_VERTEX(cr, cg, cb, poly + 4);
                 LIGHT_VERTEX(cr, cg, cb, poly + 8);

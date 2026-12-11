@@ -4,6 +4,12 @@
 
 #ifdef PLATFORM_PSYZ
 #define main GameMain
+// src/pc/main.c: with FF7_TRACE the native build logs the game over, which
+// GameMain sets and clears between two VSyncs (the walker stops on it)
+void NativeTraceGameOver(void);
+#define TRACE_GAME_OVER() NativeTraceGameOver()
+#else
+#define TRACE_GAME_OVER()
 #endif
 
 static Yamada yama_sound_instr_all = {LBA_SOUND_INSTR_ALL, 483232};
@@ -34,6 +40,9 @@ extern s32 D_80071E28; // Which module to transition to from world map
 extern s32 D_800730CC; // Field the world map was entered from
 extern u8* g_MenuTutorial;
 extern s32 SYS_GetDiskNo(void);
+#ifdef PLATFORM_PSYZ
+void NativeInsertDisc(s32 diskNo); // src/pc/main.c
+#endif
 extern s32 SysMenuShow(u8*);
 extern volatile s16 g_GameState;
 
@@ -111,7 +120,21 @@ void func_800112E8(void) {
     g_FieldCurrentMap = g_FieldState.eventCmdParam;
 }
 
-INCLUDE_ASM("asm/us/main/nonmatchings/110B8", SysBgFadeRender);
+extern u8 D_80071A58;
+extern OT_TYPE D_8007E7A0[2];
+
+void SysFadeBgUpdate(void);
+
+void SysBgFadeRender(void) {
+    if (D_80071A58 != 0) {
+        D_80075DEC++;
+        D_80075DEC &= 1;
+        SysFadeBgUpdate();
+        PutDispEnv(&D_8007EB68[D_80075DEC]);
+        PutDrawEnv(&D_8007EAAC[D_80075DEC]);
+        DrawOTag(&D_8007E7A0[D_80075DEC]);
+    }
+}
 
 static void VSyncCallbackFunc(void) {
     switch (D_80095DD4) {
@@ -313,6 +336,9 @@ void main(void) {
         }
         func_80026090();
         while (1) {
+#ifdef PLATFORM_PSYZ
+            NativeInsertDisc(Savemap.memory_bank_1[768]);
+#endif
             if (Savemap.memory_bank_1[768] != SYS_GetDiskNo()) {
                 SysCdromLoadFile(yama_field_dschange.loc, yama_field_dschange.len, (u_long*)0x800A0000, NULL);
                 if (DSCHANGE_WaitDiskLoop(Savemap.memory_bank_1[768]) == 1) {
@@ -396,6 +422,7 @@ void main(void) {
                             g_FieldState.eventCmd = EVTCMD_GAME_OVER;
                         } else if (D_80095DDC & 0x40000000) { // Yuffie battle
                             while (D_80095DD4) {
+                                WAIT_VSYNC_CALLBACK();
                             }
                             g_PrevGameState = GAMESTATE_FIELD;
                             g_GameState = GAMESTATE_FIELD;
@@ -430,6 +457,7 @@ void main(void) {
                     break;
                 case GAMESTATE_MENU:
                     while (D_80095DD4) {
+                        WAIT_VSYNC_CALLBACK();
                     }
                     while (DrawSync(1)) {
                     }
@@ -507,6 +535,9 @@ void main(void) {
                     g_GameState = GAMESTATE_FIELD;
                     break;
                 case GAMESTATE_CHANGE_DISK:
+#ifdef PLATFORM_PSYZ
+                    NativeInsertDisc(Savemap.memory_bank_1[768]);
+#endif
                     if (Savemap.memory_bank_1[768] != SYS_GetDiskNo()) {
                         SysCdromLoadFile(yama_field_dschange.loc, yama_field_dschange.len, (u_long*)0x800A0000, NULL);
                         if (DSCHANGE_WaitDiskLoop(Savemap.memory_bank_1[768]) == 1) {
@@ -605,10 +636,11 @@ void main(void) {
                 break;
             }
             if (g_FieldState.eventCmd == EVTCMD_GAME_OVER) {
+                TRACE_GAME_OVER();
                 g_FieldState.eventCmd = EVTCMD_NONE;
                 AkaoExec();
                 SysCdromLoadFile(yama_field_dschange.loc, yama_field_dschange.len, (u_long*)0x800A0000, NULL);
-                func_800A0C58();
+                DSCHANGE_GameOver();
                 {
                     AkaoCmd* cmd = &g_AkaoCmd;
                     cmd->opcode = AKAO_VOLUME_SET;
@@ -630,26 +662,223 @@ void main(void) {
 }
 
 // Start of field_fade.c
-INCLUDE_ASM("asm/us/main/nonmatchings/110B8", SysFadeSetDrawMode);
+typedef struct {
+    /* 0x00 */ DR_MODE mode;
+    /* 0x0C */ TILE tile[2]; // left and right half of the screen
+    /* 0x2C */ s32 unk2C;
+} FadePrim; // size:0x30
 
-INCLUDE_ASM("asm/us/main/nonmatchings/110B8", SysFadeInitPoly);
+extern FadePrim D_8009A068[2];
+extern volatile s16 g_FieldMovieJustStarted;
 
-INCLUDE_ASM("asm/us/main/nonmatchings/110B8", SysFadeCopyScreen);
+void SysFadeSetDrawMode(s32 abr) {
+    u16 tpage;
 
-INCLUDE_ASM("asm/us/main/nonmatchings/110B8", SysFadeSetPolyMonochrome);
+    tpage = GetTPage(0, abr, 0, 0);
+    SetDrawMode(&D_8009A068[0].mode, 0, 0, tpage, NULL);
+    SetDrawMode(&D_8009A068[1].mode, 0, 0, tpage, NULL);
+}
 
-INCLUDE_ASM("asm/us/main/nonmatchings/110B8", SysFadeSetPolyRgbGradual);
+void SysFadeInitPoly(void) {
+    s32 i;
+    s32 j;
 
-INCLUDE_ASM("asm/us/main/nonmatchings/110B8", SysFadeSetPolyRgbDirect);
+    for (i = 0; i < 2; i++) {
+        for (j = 0; j < 2; j++) {
+            SetTile(&D_8009A068[i].tile[j]);
+            SetSemiTrans(&D_8009A068[i].tile[j], 1);
+            SetShadeTex(&D_8009A068[i].tile[j], 1);
+            setRGB0(&D_8009A068[i].tile[j], 0, 0, 0);
+            setWH(&D_8009A068[i].tile[j], 160, 224);
+        }
+    }
+    setXY0(&D_8009A068[0].tile[0], 0, 0);
+    setXY0(&D_8009A068[0].tile[1], 160, 0);
+    setXY0(&D_8009A068[1].tile[0], 0, 0);
+    setXY0(&D_8009A068[1].tile[1], 160, 0);
+}
 
-INCLUDE_ASM("asm/us/main/nonmatchings/110B8", SysFadeStepsDec);
+// Copies the displayed buffer onto the buffer that is drawn next.
+void SysFadeCopyScreen(void) {
+    MoveImage(
+        &D_8007EB68[D_80075DEC].disp, D_8007EB68[(D_80075DEC + 1) & 1].disp.x, D_8007EB68[(D_80075DEC + 1) & 1].disp.y);
+    while (DrawSync(1)) {
+    }
+}
 
-INCLUDE_ASM("asm/us/main/nonmatchings/110B8", SysFadeStepsInc);
+void SysFadeSetPolyMonochrome(s32 color) {
+    ClearOTagR(&D_8007E7A0[D_80075DEC], 1);
+    setRGB0(&D_8009A068[D_80075DEC].tile[0], color, color, color);
+    setRGB0(&D_8009A068[D_80075DEC].tile[1], color, color, color);
+    addPrim(&D_8007E7A0[D_80075DEC], &D_8009A068[D_80075DEC].tile[0]);
+    addPrim(&D_8007E7A0[D_80075DEC], &D_8009A068[D_80075DEC].tile[1]);
+    addPrim(&D_8007E7A0[D_80075DEC], &D_8009A068[D_80075DEC].mode);
+}
 
-INCLUDE_ASM("asm/us/main/nonmatchings/110B8", SysFadeColorInterpolate);
+void SysFadeSetPolyRgbGradual(s16 red, s16 green, s16 blue) {
+    ClearOTagR(&D_8007E7A0[D_80075DEC], 1);
+    setRGB0(&D_8009A068[D_80075DEC].tile[0], g_FieldState.fadeAdjust * red / 256, g_FieldState.fadeAdjust * green / 256,
+            g_FieldState.fadeAdjust * blue / 256);
+    setRGB0(&D_8009A068[D_80075DEC].tile[1], g_FieldState.fadeAdjust * red / 256, g_FieldState.fadeAdjust * green / 256,
+            g_FieldState.fadeAdjust * blue / 256);
+    addPrim(&D_8007E7A0[D_80075DEC], &D_8009A068[D_80075DEC].tile[0]);
+    addPrim(&D_8007E7A0[D_80075DEC], &D_8009A068[D_80075DEC].tile[1]);
+    addPrim(&D_8007E7A0[D_80075DEC], &D_8009A068[D_80075DEC].mode);
+}
 
-INCLUDE_ASM("asm/us/main/nonmatchings/110B8", SysFadeSetPolyRgbInterpolate);
+void SysFadeSetPolyRgbDirect(s16 red, s16 green, s16 blue) {
+    ClearOTagR(&D_8007E7A0[D_80075DEC], 1);
+    setRGB0(&D_8009A068[D_80075DEC].tile[0], red, green, blue);
+    setRGB0(&D_8009A068[D_80075DEC].tile[1], red, green, blue);
+    addPrim(&D_8007E7A0[D_80075DEC], &D_8009A068[D_80075DEC].tile[0]);
+    addPrim(&D_8007E7A0[D_80075DEC], &D_8009A068[D_80075DEC].tile[1]);
+    addPrim(&D_8007E7A0[D_80075DEC], &D_8009A068[D_80075DEC].mode);
+}
 
-INCLUDE_ASM("asm/us/main/nonmatchings/110B8", SysFadeBgUpdate);
+void SysFadeStepsDec(void) {
+    g_FieldState.mpdspSet = 0;
+    g_FieldState.fadeAdjust -= g_FieldState.fadeSpeed;
+    if (g_FieldState.fadeAdjust <= 0 || g_FieldMovieJustStarted == 1) {
+        g_FieldState.fadeType = FFT_INSTANT;
+        g_FieldState.fadeAdjust = 0;
+    }
+}
 
-INCLUDE_ASM("asm/us/main/nonmatchings/110B8", SysFadeUpdate);
+void SysFadeStepsInc(void) {
+    g_FieldState.mpdspSet = 0;
+    g_FieldState.fadeAdjust += g_FieldState.fadeSpeed;
+    if (g_FieldState.fadeAdjust > 255) {
+        g_FieldState.fadeAdjust = 255;
+    }
+}
+
+s16 SysFadeColorInterpolate(s16 start, s16 target, s16 step, s16 stepCount) {
+    s16 delta;
+
+    delta = target - start;
+    return start + delta * step / stepCount;
+}
+
+void SysFadeSetPolyRgbInterpolate(void) {
+    g_FieldState.mpdspSet = 0;
+    g_FieldState.fadeAdjust++;
+    if (g_FieldState.fadeAdjust >= g_FieldState.fadeSpeed) {
+        g_FieldState.nFadeRedStart = g_FieldState.nFadeRedTarget;
+        g_FieldState.nFadeGreenStart = g_FieldState.nFadeGreenTarget;
+        g_FieldState.nFadeBlueStart = g_FieldState.nFadeBlueTarget;
+        g_FieldState.fadeAdjust = g_FieldState.fadeSpeed;
+    }
+    g_FieldState.fadeRed = SysFadeColorInterpolate(
+        g_FieldState.nFadeRedStart, g_FieldState.nFadeRedTarget, g_FieldState.fadeAdjust, g_FieldState.fadeSpeed);
+    g_FieldState.fadeGreen = SysFadeColorInterpolate(
+        g_FieldState.nFadeGreenStart, g_FieldState.nFadeGreenTarget, g_FieldState.fadeAdjust, g_FieldState.fadeSpeed);
+    g_FieldState.fadeBlue = SysFadeColorInterpolate(
+        g_FieldState.nFadeBlueStart, g_FieldState.nFadeBlueTarget, g_FieldState.fadeAdjust, g_FieldState.fadeSpeed);
+    SysFadeSetPolyRgbDirect(g_FieldState.fadeRed, g_FieldState.fadeGreen, g_FieldState.fadeBlue);
+}
+
+void SysFadeBgUpdate(void) {
+    if (D_80071A58 == 3) {
+        g_FieldState.fadeAdjust++;
+        if (g_FieldState.fadeAdjust == 0x22) {
+            g_FieldState.fadeType = FFT_INSTANT;
+            D_80095DD4 = 0;
+            D_80071A58 = 0;
+        }
+        SysFadeSetDrawMode(2);
+        SysFadeSetPolyMonochrome(0x10);
+    } else {
+        g_FieldState.fadeAdjust++;
+        if (g_FieldState.fadeAdjust == 0x12) {
+            g_FieldState.fadeType = FFT_INSTANT;
+            D_80095DD4 = 0;
+            D_80071A58 = 0;
+        }
+        SysFadeSetDrawMode(2);
+        SysFadeSetPolyMonochrome(0x20);
+    }
+}
+
+void SysFadeUpdate(void) {
+    switch (g_FieldState.fadeType) {
+    case FFT_INSTANT:
+        g_FieldState.mpdspSet = 0;
+        g_FieldState.nFadeRedStart = 0;
+        g_FieldState.nFadeGreenStart = 0;
+        g_FieldState.nFadeBlueStart = 0;
+        break;
+    case FFT_INV4_TO_FIELD_SUB:
+        SysFadeSetDrawMode(2);
+        SysFadeStepsDec();
+        SysFadeSetPolyRgbGradual(256 - g_FieldState.fadeRed, 256 - g_FieldState.fadeGreen, 256 - g_FieldState.fadeBlue);
+        break;
+    case FFT_FIELD_TO_INV4_SUB:
+        SysFadeSetDrawMode(2);
+        SysFadeStepsInc();
+        SysFadeSetPolyRgbGradual(256 - g_FieldState.fadeRed, 256 - g_FieldState.fadeGreen, 256 - g_FieldState.fadeBlue);
+        break;
+    case FFT_INSTANT_INV1_SUB_HOLD_FIELD:
+        SysFadeSetDrawMode(2);
+        SysFadeStepsDec();
+        SysFadeSetPolyRgbDirect(256 - g_FieldState.fadeRed, 256 - g_FieldState.fadeGreen, 256 - g_FieldState.fadeBlue);
+        break;
+    case FFT_INSTANT_INV1_SUB_HOLD_COLOR:
+        SysFadeSetDrawMode(2);
+        SysFadeStepsInc();
+        SysFadeSetPolyRgbDirect(256 - g_FieldState.fadeRed, 256 - g_FieldState.fadeGreen, 256 - g_FieldState.fadeBlue);
+        break;
+    case FFT_SYS_FADE_TO_BLACK_FIELD_CHANGE:
+        g_FieldState.fadeAdjust++;
+        if (g_FieldState.fadeAdjust == 0x22) {
+            g_FieldState.fadeType = FFT_INSTANT;
+            D_80095DD4 = 0;
+        } else {
+            SysFadeSetDrawMode(2);
+            SysFadeSetPolyMonochrome(0x10);
+        }
+        break;
+    case FFT_SYS_FADE_TO_BLACK_MENU:
+        g_FieldState.fadeAdjust++;
+        if (g_FieldState.fadeAdjust == 0x12) {
+            g_FieldState.fadeType = FFT_INSTANT;
+            D_80095DD4 = 0;
+        } else {
+            SysFadeSetDrawMode(2);
+            SysFadeSetPolyMonochrome(0x20);
+        }
+        break;
+    case FFT_INSTANT_BLACK:
+        g_FieldState.mpdspSet = 1;
+        break;
+    case FFT_STANDARD_TO_FIELD_ADD:
+        SysFadeSetDrawMode(1);
+        SysFadeStepsDec();
+        SysFadeSetPolyRgbGradual(g_FieldState.fadeRed, g_FieldState.fadeGreen, g_FieldState.fadeBlue);
+        break;
+    case FFT_FIELD_TO_STANDARD_ADD:
+        g_FieldState.mpdspSet = 0;
+        SysFadeSetDrawMode(1);
+        SysFadeStepsInc();
+        SysFadeSetPolyRgbGradual(g_FieldState.fadeRed, g_FieldState.fadeGreen, g_FieldState.fadeBlue);
+        break;
+    case FFT_INSTANT_STANDARD_ADD_HOLD_FIELD:
+        SysFadeSetDrawMode(1);
+        SysFadeStepsDec();
+        SysFadeSetPolyRgbDirect(g_FieldState.fadeRed, g_FieldState.fadeGreen, g_FieldState.fadeBlue);
+        break;
+    case FFT_INSTANT_STANDARD_ADD_HOLD_COLOR:
+        g_FieldState.mpdspSet = 0;
+        SysFadeSetDrawMode(1);
+        SysFadeStepsInc();
+        SysFadeSetPolyRgbDirect(g_FieldState.fadeRed, g_FieldState.fadeGreen, g_FieldState.fadeBlue);
+        break;
+    case FFT_FIELD_TO_STANDARD_ADD_HOLD_COLOR:
+        SysFadeSetDrawMode(1);
+        SysFadeSetPolyRgbInterpolate();
+        break;
+    case FFT_FIELD_TO_STANDARD_SUB_HOLD_COLOR:
+        SysFadeSetDrawMode(2);
+        SysFadeSetPolyRgbInterpolate();
+        break;
+    }
+}

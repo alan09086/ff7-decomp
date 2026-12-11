@@ -9,6 +9,8 @@ import yaml
 
 CPP_FLAGS = "-Iinclude -Iinclude/psxsdk -DUSE_INCLUDE_ASM -DFF7_STR"
 LD_FLAGS = ""
+# Overlays whose disk file ends at the last instruction word, without the delay slot after it.
+EXE_CUT_AT_DISK_SIZE = {"batres"}
 
 nw: ninja_syntax.Writer = None
 objs: list[str] = []
@@ -402,10 +404,18 @@ def add_splat_config(ovl_name: str, file_name: str):
             "symbol_path": f"-T {cfg["options"]["undefined_syms_auto_path"]} -T {syms_ld_path}",
         },
     )
+    # The linker script pads the image to 4 bytes. A disk file whose size is
+    # not a multiple of 4 (MAGIC angermax, carel and kujata) loses the pad.
+    # BATRES.X.dec ends at the `jr ra` of its last function: the delay-slot
+    # `nop` after it is where the 4-byte .bss starts, so the file lacks that
+    # word. The cut fails unless the bytes it removes are zero.
+    size = os.path.getsize(cfg["options"]["target_path"])
+    cut = size % 4 != 0 or basename(cfg) in EXE_CUT_AT_DISK_SIZE
     nw.build(
-        rule="psx-exe",
+        rule="psx-exe-cut" if cut else "psx-exe",
         outputs=[f"{build_path(cfg)}/{basename(cfg)}.exe"],
         inputs=[output_name],
+        variables={"size": str(size)} if cut else {},
     )
 
 
@@ -455,6 +465,11 @@ with open("build.ninja", "w") as f:
     nw.rule(
         "psx-exe",
         command=f"mipsel-linux-gnu-objcopy -O binary $in $out",
+        description="psx exe $in",
+    )
+    nw.rule(
+        "psx-exe-cut",
+        command=f"mipsel-linux-gnu-objcopy -O binary $in $out && test -z \"$$(tail -c +$$(($size + 1)) $out | tr -d '\\000')\" && truncate -s $size $out",
         description="psx exe $in",
     )
     nw.rule(

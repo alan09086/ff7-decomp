@@ -8,8 +8,12 @@ void func_80014750(void);
 void func_80014804(void);
 void func_80014C70(void);
 
-void func_800148A0(void);
-INCLUDE_ASM("asm/us/main/nonmatchings/btlinit", func_800148A0);
+s32 D_80062F88; // %gp_rel
+
+void func_800148A0(void) {
+    D_80062F88 = 0;
+    g_BattleMode = 0;
+}
 
 extern u8 D_80063048;
 struct Unk800A8D04* g_CurrentAction;
@@ -34,7 +38,13 @@ void func_80014934(void) {
     SysGzipPackDecompressById((u8*)0x801B0000, &Savemap.party, KERNEL_INIT);
 }
 
-INCLUDE_ASM("asm/us/main/nonmatchings/btlinit", SysLoadUncompressImg);
+void SysLoadUncompressImg(u8* tim) {
+    if (*(u32*)(tim + 4) & 8) {
+        LoadImage((RECT*)(tim + 0xC), (u_long*)(tim + 0x14));
+        tim += (*(u32*)(tim + 8) >> 2) << 2;
+    }
+    LoadImage((RECT*)(tim + 0xC), (u_long*)(tim + 0x14));
+}
 
 void SysLoadDrawSync(void) { DrawSync(0); }
 
@@ -67,6 +77,42 @@ s32 SysCountActiveBits(u32 arg0) {
     return i;
 }
 
-INCLUDE_ASM("asm/us/main/nonmatchings/btlinit", SysSelectRandomBit);
+u32 SysSelectRandomBit(u32 mask) {
+    s32 count;
+    u32 bit;
 
-INCLUDE_ASM("asm/us/main/nonmatchings/btlinit", SysAddSubWithMaxMinBound);
+    bit = 0;
+    count = SysCountActiveBits(mask);
+    if (count) {
+        count = (SysGetRandomByteFromTable() * count) >> 8;
+        for (bit = 1; bit; bit <<= 1) {
+            if (mask & bit) {
+                count--;
+                if (count < 0) {
+                    break;
+                }
+            }
+        }
+    }
+    return bit;
+}
+
+u32 SysAddSubWithMaxMinBound(u32 value, u32 delta, u32 max, s32 isAdd) {
+    u32 prev = value;
+
+    if (isAdd) {
+        value += delta;
+        if (value < prev) {
+            value = max;
+        }
+        if (max < value) {
+            value = max;
+        }
+    } else {
+        value -= delta;
+        if (prev < value) {
+            value = 0;
+        }
+    }
+    return value;
+}

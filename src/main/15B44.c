@@ -2,6 +2,10 @@
 #include "main_private.h"
 #include "unzip.h"
 
+#ifdef PLATFORM_PSYZ
+void NativeOverlayReset(u32 bssStart, u32 bssEnd); // src/pc/overlay_reset.c
+#endif
+
 #define BIN_HDR_SIZE 6
 /*
 typedef struct {
@@ -84,4 +88,9 @@ void SysGzipBinDecompress(GzHeader* src, u8* dst) {
     for (i = 0; i < unk4; i++) {
         var_s1[i] = 0;
     }
+#ifdef PLATFORM_PSYZ
+    // The module's own native objects are outside PS1 memory: reset them too
+    // (src/pc/overlay_reset.c).
+    NativeOverlayReset((u32)(long)var_s1, (u32)(long)&var_s1[unk4]);
+#endif
 }

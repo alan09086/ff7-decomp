@@ -100,4 +100,28 @@ void func_80014750(void) {
     }
 }
 
-INCLUDE_ASM("asm/us/main/nonmatchings/144D8", func_80014804);
+extern u8 D_80063048[];
+void SysLoadDrawSync(void);
+void SysLoadUncompressImg(u8* tim);
+
+void func_80014804(void) {
+    s32 kind;
+
+    SysGzipSetDataBlock((u8*)0x801B0000);
+    while (1) {
+        kind = SysGzipGetType();
+        if (kind == 0xFFFF) {
+            break;
+        }
+        switch (kind) {
+        case 0:
+            SysGzipPackDecompressNextBlock((u8*)0x801C0000);
+            SysLoadDrawSync();
+            SysLoadUncompressImg((u8*)0x801C0000);
+            break;
+        case 1:
+            SysGzipPackDecompressNextBlock(D_80063048);
+            break;
+        }
+    }
+}

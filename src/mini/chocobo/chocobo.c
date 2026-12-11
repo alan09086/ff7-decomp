@@ -1,4 +1,4 @@
-//! PSYQ=4.0 CC1=2.7.2 UNROLL=true
+//! PSYQ=4.0 CC1=2.7.2 UNROLL=true FORCE_ADDR=true
 #include <game.h>
 #include <libetc.h>
 #include <libgte.h>
@@ -79,10 +79,10 @@ void MINI_Chocobo(void) {
     }
     ChocoboResetRacerColors();
     D_800B7514 = 0xFF;
-    D_800B7530.unkC = 0;
-    D_800F5040.fadeSpeed = -0x10;
+    D_800B753C = 0;
+    D_800F5070 = -0x10;
     for (k = 0; k < NUM_CHOCOBO; k++) {
-        if (!D_800B7A48.unk0 || chocobos[k].unk92) {
+        if (!D_800B7A48 || chocobos[k].unk92) {
             chocobos[k].unk68 *= 2;
             chocobos[k].unk6C *= 2;
         }
@@ -92,17 +92,17 @@ void MINI_Chocobo(void) {
     AkaoExec();
     maxVSync2 = 0;
     maxVSync1 = 0;
-    D_800B7530.unk8 = 0;
+    D_800B7538 = 0;
     VSync(2);
     while (1) {
-        if (D_800F5040.unk8 > 3000) {
-            D_800F5040.fadeSpeed = 0x10;
+        if (D_800F5048 > 3000) {
+            D_800F5070 = 0x10;
             g_AkaoCmd.opcode = AKAO_VOL_SLIDE_FROM_CURR;
             g_AkaoCmd.params[0] = 0x3C;
             g_AkaoCmd.params[1] = 0;
             AkaoExec();
         }
-        D_800F5078.count = 0;
+        D_800F5078 = 0;
         D_800B66CC.index ^= 1;
         gfx = &D_800B7A68[0];
         if (D_800F5074 == &D_800B7A68[0]) {
@@ -114,7 +114,7 @@ void MINI_Chocobo(void) {
         SetSpadStack(getScratchAddr(0xFF));
         func_800A7CA4();
         ResetSpadStack();
-        segment = &D_800B7500[chocobos[D_800B7530.unkC].unk0];
+        segment = &D_800B7500[chocobos[D_800B753C].unk0];
         if (segment->flags & 1) {
             ClearOTag(D_800F5074->ot2, LEN(D_800F5074->ot2));
             SetSpadStack(getScratchAddr(0xFF));
@@ -150,18 +150,18 @@ void MINI_Chocobo(void) {
                 continue;
             }
             model = &chocobos[i];
-            count = D_800F5078.count;
+            count = D_800F5078;
             next = count + 1;
-            D_800F5078.count = next;
+            D_800F5078 = next;
             D_800F50A0[count] = &(models = D_800B1254.unk0)->models[model->unk90];
-            D_800F5078.count = count + 2;
+            D_800F5078 = count + 2;
             D_800F50A0[next] = &models->models[model->unk92];
         }
-        for (i = 0; i < D_800F5078.count; i++) {
+        for (i = 0; i < D_800F5078; i++) {
             func_800AE534(D_800F50A0[i]);
         }
-        if (++D_800F5040.unk0 == 60) {
-            D_800B7A48.unk1C = -1;
+        if (++D_800F5040 == 60) {
+            D_800B7A64 = -1;
             for (k = 0; k < NUM_CHOCOBO; k++) {
                 if (chocobos[k].unkA0) {
                     chocobos[k].unk48 = 60;
@@ -170,37 +170,37 @@ void MINI_Chocobo(void) {
                 }
             }
         }
-        D_800F5078.unk8 = D_800B7530.pressed;
-        if ((D_800B7530.pressed & 0x800) && D_800B7478) {
-            D_800F5040.fadeSpeed = 0x10;
+        D_800F5080 = D_800B7534;
+        if ((D_800B7534 & 0x800) && D_800B7478) {
+            D_800F5070 = 0x10;
             g_AkaoCmd.opcode = AKAO_VOL_SLIDE_FROM_CURR;
             g_AkaoCmd.params[0] = 0x3C;
             g_AkaoCmd.params[1] = 0;
             AkaoExec();
         }
-        D_800B7530.pressed = InputReadPadsRaw();
-        if (D_800F5078.unk8 != D_800B7530.pressed && D_800B7A48.unk0 && (D_800B7530.pressed & PAD_SELECT)) {
+        D_800B7534 = InputReadPadsRaw();
+        if (D_800F5080 != D_800B7534 && D_800B7A48 && (D_800B7534 & PAD_SELECT)) {
             chocobos->unk60 = !chocobos->unk60;
         }
-        D_800F5078.unk18 = VSync(1);
+        D_800F5090 = VSync(1);
         DrawSync(0);
-        D_800F5078.unk1C = VSync(1);
-        if (maxVSync1 < D_800F5078.unk18) {
-            maxVSync1 = D_800F5078.unk18;
+        D_800F5094 = VSync(1);
+        if (maxVSync1 < D_800F5090) {
+            maxVSync1 = D_800F5090;
         }
-        if (maxVSync2 < D_800F5078.unk1C) {
-            maxVSync2 = D_800F5078.unk1C;
+        if (maxVSync2 < D_800F5094) {
+            maxVSync2 = D_800F5094;
         }
         if (paused) {
-            if (D_800B7530.pressed & PAD_R1) {
+            if (D_800B7534 & PAD_R1) {
                 paused = !paused;
                 frames++;
             }
-        } else if (D_800B7530.pressed & PAD_R2) {
+        } else if (D_800B7534 & PAD_R2) {
             paused = !paused;
             frames++;
         }
-        if (D_800B7A48.unk0 && frames > 10) {
+        if (D_800B7A48 && frames > 10) {
             limit = chocobos->unk6C;
             chocobos->unk68 += limit / 150;
             if (limit < chocobos->unk68) {
@@ -208,14 +208,14 @@ void MINI_Chocobo(void) {
             }
             frames = 0;
         }
-        if (D_800B7514 >= 0x100 && D_800F5040.fadeSpeed > 0) {
-            D_800F5040.fadeSpeed = 0;
+        if (D_800B7514 >= 0x100 && D_800F5070 > 0) {
+            D_800F5070 = 0;
             break;
         }
         chocobos->unk94--;
         VSync(2);
-        D_800B7530.unk8++;
-        D_800F5040.unk28 = VSync(1);
+        D_800B7538++;
+        D_800F5068 = VSync(1);
         PutDrawEnv(&D_800F5074->draw);
         PutDispEnv(&D_800F5074->disp);
         ClearImage(&D_800F5074->draw.clip, segment->r, segment->g, segment->b);
@@ -273,9 +273,9 @@ static void ChocoboDrawTrackProps(void) {
     s32 end;
     s32 start;
 
-    count = D_800F5078.track->count;
+    count = D_800F5084->count;
     start = (D_800B7598 + count) % count;
-    end = (D_800F5078.unk4 + count) % count;
+    end = (D_800F507C + count) % count;
     PushMatrix();
     if (end < start) {
         ChocoboDrawTrackPropRange(0, end);
@@ -303,7 +303,7 @@ static void ChocoboDrawTrackPropRange(s32 start, s32 end) {
         if (n == 0) {
             continue;
         }
-        prop = &D_800F5078.track->nodes[n - 1];
+        prop = &D_800F5084->nodes[n - 1];
         id = prop->model;
         gte_ldv0(prop);
         gte_rtps();
@@ -322,7 +322,7 @@ static void ChocoboDrawTrackPropRange(s32 start, s32 end) {
         PushMatrix();
         *(u_long*)getScratchAddr(0) = 3;
         func_800AF11C(&table->unk0->models[id], &D_800B7544, 0, prop->frame);
-        D_800F50A0[D_800F5078.count++] = &table->unk0->models[id];
+        D_800F50A0[D_800F5078++] = &table->unk0->models[id];
         PopMatrix();
         prop->frame += prop->step;
         if (prop->frame >= *anim) {

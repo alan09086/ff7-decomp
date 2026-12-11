@@ -133,7 +133,8 @@ typedef struct {
     /* 0x0A */ s16 unkA;
     /* 0x0C */ s16 unkC;
     /* 0x0E */ s16 unkE;
-    /* 0x10 */ u8 unk10[8];
+    /* 0x10 */ s32 unk10;
+    /* 0x14 */ s32 unk14;
     /* 0x18 */ u8 unk18;
     /* 0x19 */ u8 unk19;
     /* 0x1A */ u8 unk1A[6];
@@ -145,6 +146,7 @@ typedef struct {
 } Unk80162200;
 typedef union {
     u8* ptr;
+    s32 value;
     Unk80162200 unk;
 } Union80162200;
 
@@ -335,7 +337,22 @@ typedef struct {
     /* 0x19 */ u8 unk19[7];
 } BattleEffectScriptSlot; // size:0x20
 
+typedef struct {
+    /* 0x00 */ s16 unk0;
+    /* 0x02 */ s16 state;
+    /* 0x04 */ s16 framesLeft;
+    /* 0x06 */ s16 screenX;
+    /* 0x08 */ s16 screenY;
+    /* 0x0A */ s16 baseY;
+    /* 0x0C */ s16 frame;
+    /* 0x0E */ s16 unkE;
+    /* 0x10 */ Union80162200 actor;
+    /* 0x14 */ s32 unk14;
+    /* 0x18 */ u8 unk18[8];
+} BattleDamagePopupSlot; // size:0x20
+
 typedef union {
+    BattleDamagePopupSlot damagePopup;
     Unk801621F0 raw; // kept around for accesses that haven't been typed yet
     BattleHitFlashSlot hitFlash;
     BattleTrailSlot trail;
@@ -389,8 +406,7 @@ typedef struct {
     /* 0x00 */ s32 D_80151200;
     /* 0x04 */ u16 values4[4];
     /* 0x0C */ s16 D_8015120C;
-    /* 0x0E */ u16 valuesE[6];
-    /* 0x1A */ u16 values1A[6];
+    /* 0x0E */ s16 camera[2][6]; // per camera: position x, y, z, then focus x, y, z
     /* 0x26 */ u16 height;
     /* 0x28 */ u16 unk28;
     /* 0x2A */ u16 unk2A;
@@ -401,7 +417,8 @@ typedef struct {
     /* 0x33 */ u8 D_80151233;
     /* 0x34 */ u8 D_80151234;
     /* 0x35 */ u8 D_80151235;
-    /* 0x36 */ s16 D_80151236;
+    /* 0x36 */ u8 D_80151236; // frames since the animation started
+    /* 0x37 */ u8 unk37;
     /* 0x38 */ s16 D_80151238;
     /* 0x3A */ s16 D_8015123A;
     /* 0x3C */ s16 D_8015123C;
@@ -538,8 +555,8 @@ extern MATRIX* D_800F1710;
 extern u16 D_800F198C; // btlmenu_limitReadyMask
 extern s32 D_800F199C;
 extern u8 D_800F19A4;
-extern s8 g_EncounterBannerActive;
-extern s16 g_EncounterBannerStringId;
+extern u8 g_EncounterBannerActive;
+extern u16 g_EncounterBannerStringId;
 typedef struct {
     /* 0x00 */ s16 x;
     /* 0x02 */ s16 y;
@@ -551,8 +568,9 @@ typedef struct {
     /* 0x0E */ s16 unkE;
     /* 0x10 */ s16 rectCount;
     /* 0x12 */ s16 rects[16][4];
-    /* 0x92 */ u8 unk92[6];
-} BattleMenuFrame; /* size: 0x98 */
+    /* 0x92 */ u8 unk92[2];
+    /* 0x94 */ s16* icons; // an icon count, then the icon records
+} BattleMenuFrame;         /* size: 0x98 */
 extern BattleMenuFrame D_800F1E54[];
 extern s16 D_800F1EF0;
 extern s16 D_800F1F02;
@@ -597,10 +615,11 @@ extern s32 D_800F39D8; // read index into D_800F3958
 extern s32 D_800F39DC; // write index into D_800F3958
 extern s32 D_800F39E0;
 extern s32 D_800F39E4;
-extern volatile s32 D_800F39EC; // polled by a tight wait loop
-extern u8 D_800F39F0[][6];
-extern s32 D_800F3A1C;     // write index into D_800F3A20
-extern s16 D_800F3A20[16]; // ring buffer, see BattleReqReturnReservedItems
+extern volatile s32 D_800F39EC;            // polled by a tight wait loop
+extern ActiveCharCommandMenu D_800F39F0[]; // first command of each party member
+extern ActiveCharCommandMenu D_800F3A04[]; // the same, as the Attack command
+extern s32 D_800F3A1C;                     // write index into D_800F3A20
+extern s16 D_800F3A20[16];                 // ring buffer, see BattleReqReturnReservedItems
 extern s8 D_800F3A80[];
 extern u16 D_800F4280[];
 
@@ -610,6 +629,7 @@ typedef struct {
     s16 param;
 } BattleCallbackEvent;
 extern BattleCallbackEvent g_BattleCallbackEvent[][128];
+extern void (**D_800E7B1C[])(s32 unitId, s32 param);
 
 extern u8 g_BattleHitFormulaOpcodeStream[];
 extern s32 g_BattlePartyEventReadIdx[];
@@ -626,19 +646,20 @@ extern s32 D_800F4AD4;
 extern s32 D_800F4AD8;
 extern DR_MODE* D_800F4AF4;
 extern DR_MODE* D_800F4AF8;
+extern RECT D_800F4B1C;
 extern RECT g_BattleModelClutRect;
 extern RECT D_800F4B2C[];
 extern RECT D_800F4B6C[];
 extern Unk800F01DC D_800F4BAC[];
 extern u8 D_800F514C[];
-extern s8 D_800F5760;
+extern u8 D_800F5760;
 extern u8 D_800F5764;
 extern u8 D_800F5774;
 extern s32 D_800F57CC; // btlmenu_cursorMemory
 extern EffectModel* D_800F57D0;
 extern u8 D_800F57D4;
 extern u16 D_800F7DE2[]; // All Lucky 7s trigger count
-extern s8 D_800F7DE4;
+extern u8 D_800F7DE4;
 typedef struct {
     s16 modelIndex;
     ShortVectorXYZ position;
@@ -661,11 +682,16 @@ extern BattleEnemyModelFiles D_800F7DF4;
 typedef struct {
     /* 0x00 */ s16 D_800F7ED8;
     /* 0x02 */ s16 D_800F7EDA;
-    /* 0x04 */ u8 unk4[0x24];
+    /* 0x04 */ s16 unk4;
+    /* 0x06 */ s16 unk6[3];
+    /* 0x0C */ s16 unkC[3];
+    /* 0x12 */ u8 unk12[6];
+    /* 0x18 */ u8 unk18;
+    /* 0x19 */ u8 unk19[0xF];
 } Unk800F7ED8; // size:0x28
 
 extern Unk800F7ED8 g_BattleCameraSlots[];
-extern s16 D_800F8182[];
+extern BattleModelSub D_800F8158[];
 extern s16 g_BattleCameraCursor;
 extern s16 D_800F836C;
 extern s16 D_800F8370;
@@ -684,7 +710,7 @@ extern u8 D_800F83A4[]; // shared battle-script variable bank (BattleOpcodeValOf
 extern u8 D_800F83A6;
 extern s8 D_800F8CF0;
 extern u32 D_800F8CF4[][0x18];
-extern s32 D_800F9F28[]; // size is either 4 or 5
+extern u32 D_800F9F28[]; // size is either 4 or 5
 extern u8 D_800F9F34;
 typedef struct {
     /* 0x0 */ s16 targetId;
@@ -703,7 +729,14 @@ extern u8 D_800F9D94;
 extern u8 D_800F9D98;
 extern u8 D_800F9D9C;
 extern u16 D_800F9DA4;
-extern u8 D_800F9DA8[];
+typedef struct {
+    /* 0x0 */ s16 unk0;
+    /* 0x2 */ s16 unk2;
+    /* 0x4 */ u8 unk4;
+    /* 0x5 */ u8 unk5;
+} Unk800F9DA8; // size:0x6
+
+extern Unk800F9DA8 D_800F9DA8[0x40];
 extern BattleWorldView g_BattleWorldView;
 extern s16 D_800FA69C;
 extern u8 D_800FA6A0;
@@ -724,16 +757,20 @@ extern s32 D_801516CC[10];
 extern s32 D_8015174C[10];
 extern s32 D_8015178C[10];
 extern s32 D_801517C8[10];
+// One camera track per category: the current point, then the script cursor.
+// `pos` of D_80151844 is g_BattleQueue1CamReadCursor in the symbol list, and
+// `pos` of D_801518A4 is g_BattleQueue1CamWriteCursor.
 typedef struct {
-    /* 0x0 */ u16 pos;
-    /* 0x2 */ u16 unk2;
-    /* 0x4 */ u8 unk4;
-    /* 0x5 */ u8 unk5[0x9];
-} BattleQueue1CamCursor; // size:0xE
+    /* 0x0 */ SVECTOR point;
+    /* 0x8 */ u16 pos;
+    /* 0xA */ u16 unkA;
+    /* 0xC */ u8 unkC;
+    /* 0xD */ u8 unkD;
+} BattleQueue1CamTrack; // size:0xE
 
-extern BattleQueue1CamCursor g_BattleQueue1CamReadCursor[4]; // read cursor per category
+extern BattleQueue1CamTrack D_80151844[4]; // camera position, read cursor per category
 extern s32 D_8015187C[10];
-extern BattleQueue1CamCursor g_BattleQueue1CamWriteCursor[4]; // write cursor per category
+extern BattleQueue1CamTrack D_801518A4[4]; // camera target, write cursor per category
 // queued-action-ish record, allocated by BattleQueue2GetPtr (unk3 set to -1,
 // marking it unassigned) and searched by func_800A34CC. Traced through
 // BattleCreateImpactData's callers (func_800AB830/BattleMainDmgCalculation):
@@ -758,10 +795,10 @@ extern s16 g_BattleEffectModelStartRotY;
 extern s16 D_800FAFD4;
 extern s32 D_800FAFEC;
 extern s32 D_800FAFF0;
-extern DB g_db;
+extern DB g_db[2];
 extern u8 D_801031E0;
 extern s32 D_801031E4;
-extern s16 g_BattleCameraTarget;
+extern SVECTOR g_BattleCameraTarget;
 extern u8 D_801031F0;
 extern u8 D_80103200[];
 extern u8 D_80130200[];
@@ -800,7 +837,7 @@ extern u8 D_800F3163[];
 extern ModelScreenPos g_modelScreenPos[10];
 extern u8 D_801517BC;
 extern u8 D_801517C4;
-extern s16 g_BattleCameraPos;
+extern SVECTOR g_BattleCameraPos;
 extern s32 D_80158D08;
 extern u_long D_80158D0C[];
 extern u8 D_801518DC;
@@ -836,6 +873,7 @@ extern u8 D_8016378C[];
 extern BattleActionQueueEntry g_BattleActionQueue[0x40];
 extern s8 D_80163A98;
 extern u8 D_80163B38;
+extern u8 D_80163B3C; // camera placement index
 extern s16 D_80163B44[];
 extern u8 D_80163B70[];
 extern void (*g_BattleMovementCallbacks[10])(void);
@@ -863,7 +901,7 @@ extern u8 D_80166F68;
 extern u16 g_BattleScreenFadeR;
 
 void func_800A4350(s16, s16, s16, u16);
-void func_800A8E84(s32);
+s32 func_800A8E84(s32 phase);
 void func_800AA950(BattleQueueTargetEntry*);
 void BattleResolveAffinityPreDamage(void);
 void BattleResolveAffinityPostDamage(void);
@@ -876,7 +914,7 @@ s32 func_800ACD88(s32);
 s32 func_800ACE88(void);
 static s32 BattleIsDamageNullified(s32);
 static void BattleQueueUnassignedResultDisplay(BattleQueueTargetEntry*);
-void func_800AD0FC(void);
+void BattleApplyDamageAndChargeLimitGauge(void);
 void func_800AD324(s32, s32, s32, s32);
 static void BattleApplyDefaultAbsorbEffect(void);
 void BattleDmgFormulaRun(void);
@@ -892,14 +930,14 @@ s32 BattleOpcodeGetRndBit(u16);
 void BattlePlayerModelsUpdateBonesPos(void);
 s32 BattleLoadEnemyModel(s32);
 void BattleLoadEnemyTexture(s32);
-void BattleInitModelsAnimAndColor(s32, s32);
+void BattleInitModelsAnimAndColor(s32 first, s32 end);
 void BattleCdromReadChain(void);
 static s32 BattleApplyStatMult(s32 arg0, s32 value, s32 statIndex);
 // definition takes 3 args (a2 -> D_800F4ACC), but existing callers only pass 2
 void BattleInitScriptContext(/*s32, s32, s32*/);
 s16 func_800B888C(s32);
 void func_800B8438(void);
-void func_800B8A34(s16, s32);
+void func_800B8A34(s32, s32);
 static void func_800BA40C();
 static void func_800BB030(s16 arg0);
 void func_800BB2A8(u8);
@@ -914,22 +952,22 @@ void BattleEffectSingleDustCloud();
 void BattleSetVsyncMode(s8);
 int BattleFlipDoubleBuffer(void);
 void BattleLookAt(MATRIX*, SVECTOR*, SVECTOR*, VECTOR*);
-void func_800D91DC(s32, s32, s16, u8, s32, s32);
+void func_800D91DC(s32 w, s32 h, s32 z, u8 r, u8 g, u8 b);
 void BattleMenuWidgetOpen(s16, s16, s16);
 void func_800DCFD4(u_long*);
-void func_800DDFEC(void);
+s32 func_800DDFEC(void);
 void BattleMenuInit(void);
 void BattleMenuUpdateSelectorIconsAlt(void);
 void func_800E6B94(void);
 void BattleEnqueueLoadImage(RECT* rect, u_long* ptr);
 void BattleReqReturnReservedItems(s16 arg0);
 void BattleQueueEvent(s32 arg0, s32 arg1, s32 arg2, s32 arg3);
-static void BattleInvalidateQueuedMessages(s32 arg0, s32 arg1);
-static void func_800A32C0(s32 arg0);
-static void BattleAddBattleActionToBattleQueue(s32 unitId, s32 prio, s32 type, s32 index, s32 target);
-static s32 BattleGetBerserkToadAttackTypeId(s32 arg0);
+void BattleInvalidateQueuedMessages(s32 arg0, s32 arg1);
+void func_800A32C0(s32 arg0);
+void BattleAddBattleActionToBattleQueue(s32 unitId, s32 prio, s32 type, s32 index, s32 target);
+s32 BattleGetBerserkToadAttackTypeId(s32 arg0);
 void BattleRunUnitScript(s32 actorId, s32 scriptType, s32 priority);
-static s32 BattleGetAttackIdInSceneByAttackId(s32 arg0);
+s32 BattleGetAttackIdInSceneByAttackId(s32 arg0);
 void BattleCmdScriptDispatch(BattleActionEntry*);
 
 // func_800A6278 does not match if this is forward declared because the types do not agree
@@ -965,10 +1003,11 @@ typedef struct {
     /* 0x36 */ MenuTable table36;
     /* 0x48 */ MenuTable table48;
     /* 0x5A */ MenuTable table5A;
-    /* 0x6C */ u8 unk6C[0x12];
+    /* 0x6C */ MenuTable table6C;
     /* 0x7E */ MenuTable table7E;
     /* 0x90 */ MenuTable table90;
-    /* 0xA2 */ u8 unkA2[0x19E];
+    /* 0xA2 */ u8 unkA2[0x18C];
+    /* 0x22E */ MenuTable table22E;
 } BattleMenuSlot; /* size: 0x240 */
 
 /* State of the battle-script VM interpreted by BattleOpcodeCycle. Operands are
@@ -1004,8 +1043,8 @@ s32 BattleOpcodeLoadVal(s32);
 
 void func_800A4E40(void);
 void BattleMenuCommitWItemPair(void);
-void func_800E08C4(s32);
-void func_800E0BE0(s32);
+void func_800E08C4(s16 id);
+void func_800E0BE0(s16 id);
 void func_800E7170(void);
 extern void BattleFixedPointRampSpawnChildEffectsWithFade(void);
 extern void (*D_800F300C[])();

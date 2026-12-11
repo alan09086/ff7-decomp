@@ -11,7 +11,7 @@ void func_800D7368();
 void BattleSubModelFlashTick();
 void func_800D6D8C();
 void func_800D6F78();
-void func_800D5D28();
+void func_800D5D28(void);
 void BattleHitFlashGrowTick();
 void BattleHitFlashShrinkTick();
 
@@ -39,19 +39,36 @@ s32 BattleModelReadAnimStream(BattleModelSub* arg0, s32 arg1, s16 nItems, u8* ar
 void func_800D3AF0();
 void func_800D4710();
 MATRIX* BattleSetMatrixPosition(SVECTOR* pos, s32 depthBias, MATRIX* m);
-static void BattleSpawnFloatingIcon(s32 actor, s32 arg1);
+void BattleSpawnFloatingIcon(s32 actor, s32 arg1);
 void BattleQueueImpactEffect(s32 arg0, s16 arg1);
 void BattleInitMagicCastEffect(void);
 void BattleStartEffectWithModel(s32 targetMask, s32 callbackArg);
 
 // MAGIC/ entrypoints that are not named yet
 void func_801B037C(s16, u8);
-void func_801B0000(s16, u8);
 void func_801B0000_2(s16, u8);
+void func_801B0000_3(s16, u8);
 void func_801B000C(s16, u8);
 void func_801B0040(s16, u8);
 void func_801B0054(s16, u8);
 void func_801B0084(s16, u8);
+
+// EFFECT_ENTRY(table, id) is the entry point that a dispatch below calls.
+// Most entries are PS1 addresses in the MAGIC file that the battle loads to
+// 0x801B0000. That code is MIPS, so the native build does not call it: it
+// takes a stand-in that logs the call and returns 0, as if the effect had
+// done nothing. An entry that names a C function is called as it is.
+#ifdef PLATFORM_PSYZ
+// src/pc/magic.c: the native build runs the C of a MAGIC overlay that
+// src/pc/magic/LIST names, found by the disc sector loaded here
+void NativeMagicLoaded(s32 sector);
+#define MAGIC_LOADED(loc) NativeMagicLoaded(loc)
+void* PsyzBattleEffectEntry(void* entry, const char* table, s32 id);
+#define EFFECT_ENTRY(table, id) ((__typeof__((table)[0]))PsyzBattleEffectEntry((void*)(table)[id], #table, id))
+#else
+#define EFFECT_ENTRY(table, id) (table)[id]
+#define MAGIC_LOADED(loc)
+#endif
 
 // Effect dispatch, indexed by attackEffectId within one currentActionId.
 // The id table gives a D_800EEBB8 file id; the entrypoint table, the call into it.
@@ -1170,9 +1187,1333 @@ static void BattleWeaponReadAnimIntoMatrix(s16 arg0, s16 arg1, u8* arg2) {
     D_800FA6D8[arg0].unk0 = BattleModelReadAnimStream(D_800FA6D8[arg0].unk8, D_800FA6D8[arg0].unk0, arg1, arg2);
 }
 
-INCLUDE_ASM("asm/us/battle/nonmatchings/battle2", BattleExecuteUnitAnimScript);
+typedef struct {
+    /* 0x00 */ u8 running;
+    /* 0x01 */ u8 opcode;
+    /* 0x02 */ u8 pad2[2];
+    /* 0x04 */ u8* script;
+    /* 0x08 */ s16 unk8;
+    /* 0x0A */ s16 unkA;
+    /* 0x0C */ s16 unkC;
+    /* 0x0E */ s16 unkE;
+    /* 0x10 */ s16 unk10;
+    /* 0x12 */ s16 unk12;
+    /* 0x14 */ u8 unk14;
+    /* 0x15 */ u8 unk15;
+    /* 0x16 */ SVECTOR center;
+} BattleAnimScriptState;
 
-INCLUDE_ASM("asm/us/battle/nonmatchings/battle2", func_800CD400);
+typedef struct {
+    u32 numOffsets;
+    u32 skeletonOffset;
+    u32 settingsAddress;
+} BattleModelFileHeader;
+
+typedef struct {
+    u16 animDescOffset;
+    u8 deathType;
+    u8 unk3;
+    u16 collisionRadius;
+    u16 settings[3];
+    u16 height;
+    u16 unkE;
+    u16 unk10;
+    u8 boneIndices[16];
+    u16 unk22;
+    u32 dataOffsets[8];
+    u16 values44[4];
+    u16 values4C[6];
+    u16 values58[6];
+    u16 value64, unk66;
+    u32 unk68[74];
+} BattleModelSettings;
+
+typedef struct {
+    s32 sector;
+    s32 size;
+} BattleOverlayFile;
+
+typedef struct {
+    /* 0x0 */ s16 unk0;
+    /* 0x2 */ s16 unk2;
+    /* 0x4 */ s16 unk4;
+    /* 0x6 */ s16 unk6;
+    /* 0x8 */ s16 unk8;
+    /* 0xA */ u8 unkA;
+} Unk800F99EC; // size:0xC
+
+extern BattleOverlayFile D_800EEA48[];
+extern u16 D_800EEA80[];
+extern u8 D_800EEAA0[];
+extern u8 D_800EEAB0[];
+extern u8 D_800EEAB8[];
+extern u8 D_800EEAC8[];
+extern u8 D_800EEACC[];
+extern u8 D_800EEAD0[];
+extern u8 D_800EEAD8[];
+extern u8 D_800EEAE0[];
+extern u8 D_800EEAEC[];
+extern u8 D_800EEAF8[];
+extern u8 D_800EEB04[];
+extern u8 D_800EEB10[];
+extern u8 D_800EEB1C[];
+extern u8 D_800EEB24;
+extern u8 D_800F8378;
+extern Unk800F99EC D_800F99EC[];
+extern u8 D_800FA9C0;
+extern u8 D_800FAFD8;
+extern u8 D_800FAFE0;
+extern s16 D_80161DE8;
+extern u8 D_80162090;
+extern u8 D_80163F30;
+
+void func_800CD400(s16 actor, s32* offsets, u8* base);
+static s16 BattleUnitAnimScriptReadU16(s16 arg0, u8* arg1);
+void func_800CD5E4(u8 dst, u8 src, s16 dist, s16 y);
+static void BattleModelRestoreVelocity(u8 arg0);
+static void BattleClearEffectAndFlag(void);
+void func_800CD860(s16 actor, s32 arg1, s16 dist, void (*cb)(void), s16 frames, SVECTOR* pos);
+static void BattleResetUnitAnimScript(s16 arg0);
+void BattleApplyToggleFlag(void);
+static void BattleSpawnPartEffectTick(void);
+static void BattleFadeToGreyTick(void);
+static void BattleResetModelScale(s16 arg0);
+static void BattleSpawnEffectByType(s16 arg0, u8 arg1, u8 arg2);
+static void BattleReapplyEffectFromState(s16 arg0, u8 arg1);
+static void BattleEffectScriptTick(void);
+static void BattleFixedPointRampSpawnChildEffects(void);
+static void BattleShakeModelYTick(void);
+static void BattleShakeModelAltYTick(void);
+static void BattleShakeModelXZTick(void);
+static void BattleSyncModelPositionTick(void);
+static void BattleInitModelMoveEffect(s16 arg0, s16 arg1, u8 arg2);
+static void BattleModelCurveMoveTick(void);
+static void BattleModelBounceTick(void);
+static void BattleModelSettleTick(void);
+static void BattleApplyDelayedFlagTick(void);
+static void BattleApplyDelayedActionTick(void);
+static void BattleApplyGatedDelayedTick(void);
+static void BattleFixedPointRampRepeatTick(void);
+static void BattleDispatchModelRunScript(u8 arg0);
+static void BattleDispatchModelLoadImage(u8 arg0);
+void BattleSpawnPartFlickerEffect(s32 arg0);
+void func_800D415C(s32 actor, SVECTOR* pos, s32 delay, s32 arg3, u16 arg4);
+void BattleSpawnBlinkEffect(s32 arg0, s16 arg1, u32 arg2, s32 arg3, s32 arg4);
+static void BattleSpawnGlobalRampEffect(s16 arg0, s16 arg1);
+void BattleSpawnSpriteEffect(s32 arg0, s32 actor, BattleModelSub* bone, s16 arg3, s32 arg4, s32 arg5);
+void BattleSpawnSpriteEffectAtSubModel(s32 arg0, s32 idx, s32 arg2, s32 arg3);
+void BattleSpawnSpriteEffectAtSubModel2(s32 arg0, s32 idx, s32 arg2, s32 arg3);
+void BattleBoneSetParentMatrix(MATRIX* parent, BattleModelSub* bone);
+void BattleQueue1CameraInit(void);
+void func_800BB90C(void);
+void BattleEnemyInitModelWithSettings(u8 arg0);
+void BattlePlayerInitModelWithSettings(u8 arg0);
+void BattleLoadPlayerModel(s32 actor);
+void BattleLoadPlayerTexture(s32 actor);
+s32 func_800C60F4(void);
+void func_800C494C(void);
+
+// MAGIC/ entrypoints of the limit break files, called by opcode 0x9D
+void func_801B00B0(s16 targetMask, u8 actor);
+void func_801B00D0(s16 targetMask, u8 actor);
+void func_801B00F0(s16 targetMask, u8 actor);
+void func_801B0110(s16 targetMask, u8 actor);
+void func_801B0130(s16 targetMask, u8 actor);
+void func_801B0150(s16 targetMask, u8 actor);
+void func_801B0170(s16 targetMask, u8 actor);
+
+// One row of a CLUT: 16 colours.
+typedef struct {
+    u16 c[16];
+} BattleClutRow;
+
+// The unit animation script interpreter. One call runs the script of one actor
+// for one frame: opcodes 0x8E to 0xFF are commands, any other byte starts that
+// animation and ends the frame. The state lives on the scratchpad at 0x1F800020.
+void BattleExecuteUnitAnimScript(s16 actor, u8** scripts, s32* offsets, u8* base) {
+    u32 color;
+    BattleModelSettings* settings;
+    s16 other;
+    s32 i;
+    s32 effectSlot;
+    u8 nextAnimation;
+    u8 value;
+    s16* rot;
+    s16 rotValue;
+
+    BattleAnimScriptState* state = (BattleAnimScriptState*)0x1F800020;
+
+    state->running = 1;
+    state->script = scripts[g_BattleModels[actor].animId];
+    switch (g_BattleModels[actor].animId) {
+    case 0x2E:
+        state->script = D_800EEAA0;
+        break;
+    case 0x2F:
+        state->script = D_800EEAB0;
+        break;
+    case 0x30:
+        state->script = D_800EEAB8;
+        break;
+    case 0x31:
+        state->script = D_800EEAE0;
+        break;
+    case 0x32:
+        state->script = D_800EEAEC;
+        break;
+    case 0x34:
+        state->script = D_800EEAD8;
+        break;
+    case 0x35:
+        state->script = D_800EEB1C;
+        break;
+    case 0x36:
+        state->script = D_800EEB10;
+        break;
+    case 0x37:
+        state->script = D_800EEB04;
+        break;
+    case 0x38:
+        state->script = D_800EEAF8;
+        break;
+    case 0x39:
+        g_BattleModels[actor].specialFlags |= 0x80;
+        state->script = D_800EEAD0;
+        break;
+    case 0x3A:
+        state->script = D_800EEAC8;
+        break;
+    case 0x3B:
+        state->script = D_800EEACC;
+        break;
+    }
+
+    if (g_BattleModels[actor].animControlFlags & 1) {
+        BattleResetUnitAnimScript(actor);
+        g_BattleModels[actor].animControlFlags &= ~1;
+    }
+
+    if (g_BattleModels[actor].scriptEnabled) {
+        while (state->running) {
+            state->opcode = state->script[g_BattleModels[actor].scriptPc++];
+            switch (state->opcode) {
+            case 0xFE:
+                // 0xFE 0xC0 puts the unit back on its idle animation and
+                // script, once no wait is running.
+                if (g_BattleModels[actor].scriptWaitFrames == 0) {
+                    state->opcode = state->script[g_BattleModels[actor].scriptPc];
+                    if (state->opcode == 0xC0) {
+                        g_BattleModels[actor].scriptPc = 0;
+                        D_800FA6D8[actor].unk0 = 0;
+                        D_80151200[actor].D_80151236 = 0;
+                        (g_BattleModels + actor)->animInProgress = 0;
+                        g_BattleModels[actor].scriptWaitFrames = 0;
+                        g_BattleModels[actor].nextAnimId = state->script[0];
+                        g_BattleModels[actor].animId = D_80163784[actor];
+                        state->script = scripts[g_BattleModels[actor].animId];
+                        BattleResetUnitAnimScript(actor);
+                    }
+                }
+                break;
+
+            case 0xB2:
+            case 0xC9:
+            case 0xF2:
+                // No-ops. 0xB2 and 0xC9 are where the skips of 0xB3, 0xC1
+                // and 0xCA stop.
+                break;
+
+            case 0x91:
+                *(s32*)0x1F800000 = state->script[g_BattleModels[actor].scriptPc++];
+                state->unk14 = BattleDetachedRegister(BattleFadeToGreyTick);
+                g_BattleDetachedSlots[state->unk14].delay.framesLeft = *(s32*)0x1F800000;
+                break;
+
+            case 0x9C:
+                func_800BB90C();
+                break;
+
+            case 0xF8:
+                // Start effect script n of the model file in a detached slot.
+                *(s32*)0x1F800000 = state->script[g_BattleModels[actor].scriptPc++];
+                state->unkA = BattleDetachedRegister(BattleEffectScriptTick);
+                if (actor < 4) {
+                    *(s32*)0x1F800008 = actor;
+                    settings = (BattleModelSettings*)((BattleModelFileHeader*)D_800F8384[actor])->settingsAddress;
+                } else {
+                    other = D_800F7DF4.enemies[actor - 4].modelIndex;
+                    *(s32*)0x1F800008 = other;
+                    settings = (BattleModelSettings*)((BattleModelFileHeader*)D_800F8384[other])->settingsAddress;
+                }
+                g_BattleDetachedSlots[state->unkA].effectScript.script = (u8*)settings->dataOffsets[*(s32*)0x1F800000];
+                g_BattleDetachedSlots[state->unkA].effectScript.actor = actor;
+                g_BattleDetachedSlots[state->unkA].effectScript.scriptPos = 0;
+                g_BattleDetachedSlots[state->unkA].effectScript.framesLeft = 0;
+                D_80151200[actor].D_80151234++;
+                g_BattleDetachedSlots[state->unkA].effectScript.unk2 = D_80151200[actor].D_80151234;
+                break;
+
+            case 0xA9:
+                // Skip one byte, start an animation and step it 0 to 15 frames.
+                g_BattleModels[actor].scriptPc++;
+                g_BattleModels[actor].nextAnimId = state->script[g_BattleModels[actor].scriptPc++];
+                g_BattleModels[actor].animInProgress = 0;
+                D_80151200[actor].D_80151236 = 0;
+                D_800FA6D8[actor].unk0 = 0;
+                D_800FAFD8 += 3;
+                *(s32*)0x1F800000 = D_800FAFD8 & 0xF;
+                for (i = 0; i < *(s32*)0x1F800000; i++) {
+                    D_80151200[actor].D_80151236++;
+                    func_800CD400(actor, offsets, base);
+                }
+                state->running = 0;
+                break;
+
+            case 0x8F:
+                D_801620A4 = 0;
+                break;
+
+            case 0x8E:
+                if (D_801517C4 == 0) {
+                    D_801620A4 = 1;
+                    D_801517C4 = 1;
+                }
+                break;
+
+            case 0x92:
+                D_800FAFDC = 1;
+                break;
+
+            case 0x93:
+                BattleDetachedRegister(func_800C494C);
+                break;
+
+            case 0xB9:
+                D_80163F30 = state->script[g_BattleModels[actor].scriptPc++];
+                g_BattleActionQueue[D_801590E0].unk8 = -2;
+                BattleQueue1CameraInit();
+                break;
+
+            case 0xBC:
+                D_80163B3C = state->script[g_BattleModels[actor].scriptPc++];
+                break;
+
+            case 0xFD:
+                g_BattleModels[actor].rootTrans.vx = BattleUnitAnimScriptReadU16(actor, state->script);
+                g_BattleModels[actor].rootTrans.vy = BattleUnitAnimScriptReadU16(actor, state->script);
+                g_BattleModels[actor].rootTrans.vz = BattleUnitAnimScriptReadU16(actor, state->script);
+                break;
+
+            case 0x94:
+                // Turn the model from one angle to another over n frames.
+                *(s32*)0x1F800000 = BattleUnitAnimScriptReadU16(actor, state->script);
+                *(s32*)0x1F800004 = BattleUnitAnimScriptReadU16(actor, state->script);
+                *(s32*)0x1F800008 = state->script[g_BattleModels[actor].scriptPc++];
+                state->unk14 = BattleMovementRegister(BattleShakeModelAltYTick);
+                g_BattleMovementSlots[state->unk14].D_801620B4 = actor;
+                g_BattleMovementSlots[state->unk14].D_801620B6 = *(s32*)0x1F800000;
+                g_BattleMovementSlots[state->unk14].unkC = *(s32*)0x1F800004;
+                g_BattleMovementSlots[state->unk14].unkE = (*(s32*)0x1F800004 - *(s32*)0x1F800000) / *(s32*)0x1F800008;
+                g_BattleMovementSlots[state->unk14].D_801620B0 = *(s32*)0x1F800008;
+                break;
+
+            case 0xBA:
+                g_BattleModels[actor].rootRot.vy = g_BattleModels[actor].defaultRotX;
+                g_BattleModels[actor].rootRot.vy += BattleUnitAnimScriptReadU16(actor, state->script);
+                // The original falls through, so the turn above is overwritten.
+            case 0xB4:
+                switch (D_800FA6D0) {
+                case 2:
+                    g_BattleModels[actor].defaultRotX = 0x800;
+                    break;
+                case 4:
+                    g_BattleModels[actor].defaultRotX = 0;
+                    break;
+                }
+                g_BattleModels[actor].rootRot.vy = g_BattleModels[actor].defaultRotX;
+                break;
+
+            case 0x95:
+                if (D_800FA6D0 == 2 && actor < 4) {
+                    g_BattleModels[actor].defaultRotX = 0x800;
+                }
+                g_BattleModels[actor].rootRot.vy = g_BattleModels[actor].defaultRotX;
+                break;
+
+            case 0xE5:
+                switch (D_800FA6D0) {
+                case 4:
+                    if (actor < 4 && (actor != D_800FA6D4 || actor != D_801590CC) && D_801031F0 == 0) {
+                        if (actor == D_801590CC) {
+                            if (g_BattleModels[D_800FA6D4].defaultRotX == 0) {
+                                g_BattleModels[actor].defaultRotX = 0x800;
+                            } else {
+                                g_BattleModels[actor].defaultRotX = 0;
+                            }
+                        } else {
+                            if (g_BattleModels[D_801590CC].defaultRotX == 0) {
+                                g_BattleModels[actor].defaultRotX = 0x800;
+                            } else {
+                                g_BattleModels[actor].defaultRotX = 0;
+                            }
+                        }
+                    }
+                    break;
+                case 3:
+                case 5:
+                case 6:
+                    if (actor >= 4) {
+                        if (actor == D_801590CC) {
+                            if (g_BattleModels[D_800FA6D4].defaultRotX == 0) {
+                                g_BattleModels[actor].defaultRotX = 0x800;
+                            } else {
+                                g_BattleModels[actor].defaultRotX = 0;
+                            }
+                        } else {
+                            if (g_BattleModels[D_801590CC].defaultRotX == 0) {
+                                g_BattleModels[actor].defaultRotX = 0x800;
+                            } else {
+                                g_BattleModels[actor].defaultRotX = 0;
+                            }
+                        }
+                    }
+                    break;
+                case 1:
+                    if (actor >= 4) {
+                        g_BattleModels[actor].defaultRotX = 0x800;
+                    }
+                    break;
+                case 2:
+                    if (actor < 4) {
+                        g_BattleModels[actor].defaultRotX = 0x800;
+                    }
+                    break;
+                }
+                g_BattleModels[actor].rootRot.vy = g_BattleModels[actor].defaultRotX;
+                break;
+
+            case 0xC7:
+                state->unkE = actor + BattleUnitAnimScriptReadU16(actor, state->script);
+                value = state->script[g_BattleModels[actor].scriptPc++];
+                other = state->unkE;
+                state->unk10 = value;
+                if ((u32)((u16)other - 4) < 6) {
+                    if (!(D_80151200[actor].D_8015120C & 4)) {
+                        if (g_BattleModels[other].specialFlags & 0x80) {
+                            g_BattleModels[other].rootRot.vy = g_BattleModels[other].defaultRotX =
+                                g_BattleModels[actor].defaultRotX;
+                            g_BattleModels[state->unkE].animId = state->unk10;
+                            g_BattleModels[state->unkE].animControlFlags |= 1;
+                            g_BattleModels[state->unkE].ready = 0;
+                            D_80151200[state->unkE].D_8015120C |= 4;
+                        }
+                    } else if ((D_80151200[actor].D_8015120C & 8) && (D_801031F0 == 0 || D_800FA9C0 == actor)) {
+                        if (g_BattleModels[other].specialFlags & 0x80) {
+                            g_BattleModels[other].animId = state->unk10;
+                            g_BattleModels[state->unkE].animControlFlags |= 1;
+                            g_BattleModels[state->unkE].ready = 0;
+                            D_80151200[state->unkE].D_8015120C |= 4;
+                        }
+                    }
+                }
+                break;
+
+            case 0xF9:
+                g_BattleModels[actor].rootRot.vy = g_BattleModels[actor].defaultRotX;
+                break;
+
+            case 0xE3:
+                D_80163C80[D_801590CC].vx = g_BattleModels[D_801590CC].rootTrans.vx;
+                D_80163C80[D_801590CC].vz = g_BattleModels[D_801590CC].rootTrans.vz;
+                break;
+
+            case 0xD4:
+                state->unk12 = BattleUnitAnimScriptReadU16(actor, state->script);
+                state->unk10 = state->script[g_BattleModels[actor].scriptPc++];
+                *(s32*)0x1F800000 = state->unk12 / state->unk10;
+                state->unk14 = BattleMovementRegister(BattleShakeModelYTick);
+                g_BattleMovementSlots[state->unk14].D_801620B4 = actor;
+                g_BattleMovementSlots[state->unk14].D_801620B6 = *(s32*)0x1F800000;
+                g_BattleMovementSlots[state->unk14].D_801620B0 = state->unk10;
+                break;
+
+            case 0xDF:
+                BattleEntityGetCenter(g_BattleCurrentTargetMask, &state->center);
+                g_BattleModels[actor].rootRot.vy =
+                    ratan2(state->center.vx - g_BattleModels[actor].rootTrans.vx,
+                           state->center.vz - g_BattleModels[actor].rootTrans.vz) +
+                    0x800;
+                break;
+
+            case 0xFC:
+                if (D_801031F0 != 0) {
+                    switch (D_800FA6D0) {
+                    case 3:
+                    case 5:
+                    case 6:
+                    case 7:
+                        for (i = 4; i < 10; i++) {
+                            if (g_BattleModels[actor].defaultRotX == 0) {
+                                g_BattleModels[i].defaultRotX = 0x800;
+                            } else {
+                                g_BattleModels[i].defaultRotX = 0;
+                            }
+                        }
+                        break;
+                    case 4:
+                        if (g_BattleData.unitZoneMask[0] & g_BattleCurrentTargetMask) {
+                            g_BattleModels[actor].rootRot.vy = 0;
+                        }
+                        if (g_BattleData.unitZoneMask[2] & g_BattleCurrentTargetMask) {
+                            g_BattleModels[actor].rootRot.vy = 0x800;
+                        }
+                        break;
+                    }
+                } else if (
+                    (g_BattleModels[actor].attackEffectId != 0x15 || g_BattleModels[actor].currentActionId != 0xD) &&
+                    D_801590CC != D_800F99E8) {
+                    g_BattleModels[actor].rootRot.vy =
+                        ratan2(g_BattleModels[D_800F99E8].rootTrans.vx - g_BattleModels[actor].rootTrans.vx,
+                               g_BattleModels[D_800F99E8].rootTrans.vz - g_BattleModels[actor].rootTrans.vz) +
+                        0x800;
+                    D_80151200[D_800F99E8].D_8015122C =
+                        ratan2(g_BattleModels[D_800F99E8].rootTrans.vx - g_BattleModels[actor].rootTrans.vx,
+                               g_BattleModels[D_800F99E8].rootTrans.vz - g_BattleModels[actor].rootTrans.vz);
+                }
+                break;
+
+            case 0x9A:
+            case 0xFB:
+                // Stand in front of the target at distance d, at height y.
+                state->unk12 = BattleUnitAnimScriptReadU16(actor, state->script);
+                state->unkC = BattleUnitAnimScriptReadU16(actor, state->script);
+                state->unk8 = 0x800 - D_80151200[D_800F99E8].D_8015122C;
+                state->unkA = ((state->unk12 * g_BattleModels[actor].scale) >> 12) +
+                              ((g_BattleModels[D_800F99E8].collisionRadius * g_BattleModels[D_800F99E8].scale) >> 12);
+                g_BattleModels[actor].rootTrans.vx =
+                    g_BattleModels[D_800F99E8].rootTrans.vx - ((rsin(state->unk8) * state->unkA) >> 12);
+                g_BattleModels[actor].rootTrans.vz =
+                    g_BattleModels[D_800F99E8].rootTrans.vz + ((rcos(state->unk8) * state->unkA) >> 12);
+                g_BattleModels[actor].rootTrans.vy = state->unkC;
+                break;
+
+            case 0xA8:
+                *(s32*)0x1F800000 = state->script[g_BattleModels[actor].scriptPc++];
+                *(s32*)0x1F800004 = state->script[g_BattleModels[actor].scriptPc++];
+                ((void (*)(s16, s16, s16))BattleInitModelMoveEffect)(actor, *(s32*)0x1F800004, *(s32*)0x1F800000);
+                break;
+
+            case 0xE9:
+                state->unk12 = BattleUnitAnimScriptReadU16(actor, state->script);
+                state->unk10 = state->script[g_BattleModels[actor].scriptPc++];
+                *(s32*)0x1F800000 = (s16)D_80151200[actor].unk28;
+                func_800CD860(actor, (s32)state->script, state->unk12, BattleSyncModelPositionTick, state->unk10,
+                              &g_BattleModels[D_800F99E8].rootTrans);
+                break;
+
+            case 0x99:
+                D_80166F58 = state->script[g_BattleModels[actor].scriptPc++];
+                state->unk12 = BattleUnitAnimScriptReadU16(actor, state->script);
+                *(s32*)0x1F800000 = BattleUnitAnimScriptReadU16(actor, state->script);
+                state->unk10 = state->script[g_BattleModels[actor].scriptPc++];
+                if (D_801031F0 == 0) {
+                    func_800CD860(actor, (s32)state->script, state->unk12, BattleSyncModelPositionTick, state->unk10,
+                                  &g_BattleModels[D_800F99E8].rootTrans);
+                } else {
+                    BattleEntityGetCenter(g_BattleCurrentTargetMask, &state->center);
+                    func_800CD860(actor, (s32)state->script, state->unk12, BattleSyncModelPositionTick, state->unk10,
+                                  &state->center);
+                }
+                break;
+
+            case 0xD1:
+                state->unk12 = BattleUnitAnimScriptReadU16(actor, state->script);
+                *(s32*)0x1F800000 = BattleUnitAnimScriptReadU16(actor, state->script);
+                state->unk10 = state->script[g_BattleModels[actor].scriptPc++];
+                if (D_801031F0 == 0) {
+                    func_800CD860(actor, (s32)state->script, state->unk12, BattleSyncModelPositionTick, state->unk10,
+                                  &g_BattleModels[D_800F99E8].rootTrans);
+                } else {
+                    BattleEntityGetCenter(g_BattleCurrentTargetMask, &state->center);
+                    func_800CD860(actor, (s32)state->script, state->unk12, BattleSyncModelPositionTick, state->unk10,
+                                  &state->center);
+                }
+                break;
+
+            case 0xC8:
+                *(s32*)0x1F800000 = BattleUnitAnimScriptReadU16(actor, state->script);
+                *(s32*)0x1F800004 = BattleUnitAnimScriptReadU16(actor, state->script);
+                *(s32*)0x1F800008 = state->script[g_BattleModels[actor].scriptPc++];
+                *(s32*)0x1F80000C = BattleMovementRegister(BattleShakeModelXZTick);
+                g_BattleMovementSlots[*(s32*)0x1F80000C].D_801620B4 = actor;
+                g_BattleMovementSlots[*(s32*)0x1F80000C].D_801620B6 = *(s32*)0x1F800000;
+                g_BattleMovementSlots[*(s32*)0x1F80000C].unkC = *(s32*)0x1F800004;
+                g_BattleMovementSlots[*(s32*)0x1F80000C].D_801620B0 = *(s32*)0x1F800008;
+                break;
+
+            case 0xC3:
+                g_BattleModels[actor].ready = 1;
+                BattleResetModelScale(actor);
+                state->unk14 = BattleMovementRegister(func_800C3950);
+                g_BattleMovementSlots[state->unk14].D_801620B4 = actor;
+                g_BattleMovementSlots[state->unk14].D_801620B6 = 0;
+                g_BattleMovementSlots[state->unk14].D_801620B2 = 1;
+                break;
+
+            case 0xB8:
+                g_BattleModels[actor].specialFlags = (g_BattleModels[actor].specialFlags & 0x7F) | 4;
+                break;
+
+            case 0xB7:
+                BattleReapplyEffectFromState(actor, 1);
+                break;
+
+            case 0xC4:
+                // Slide along z for n frames, away from the side the unit faces.
+                if (D_800EEB24 == 0) {
+                    func_800BBA84(0x185, -1, 0x40);
+                    D_800EEB24 = 1;
+                }
+                *(s32*)0x1F800004 = BattleUnitAnimScriptReadU16(actor, state->script);
+                *(s32*)0x1F800008 = state->script[g_BattleModels[actor].scriptPc++];
+                *(s32*)0x1F80000C = BattleMovementRegister(BattleShakeModelXZTick);
+                g_BattleMovementSlots[*(s32*)0x1F80000C].D_801620B4 = actor;
+                g_BattleMovementSlots[*(s32*)0x1F80000C].D_801620B6 = 0;
+                g_BattleMovementSlots[*(s32*)0x1F80000C].D_801620B0 = *(s32*)0x1F800008;
+                switch (D_800FA6D0) {
+                case 3:
+                case 5:
+                case 6:
+                case 7:
+                    if (g_BattleModels[actor].defaultRotX == 0) {
+                        *(s32*)0x1F800010 = *(s32*)0x1F800004;
+                    } else {
+                        *(s32*)0x1F800010 = -*(s32*)0x1F800004;
+                    }
+                    break;
+                case 0:
+                case 1:
+                case 8:
+                    *(s32*)0x1F800010 = *(s32*)0x1F800004;
+                    break;
+                case 2:
+                    *(s32*)0x1F800010 = -*(s32*)0x1F800004;
+                    break;
+                case 4:
+                    if (g_BattleData.unk174) {
+                        g_BattleModels[actor].rootRot.vy = 0;
+                        *(s32*)0x1F800010 = *(s32*)0x1F800004;
+                    } else {
+                        g_BattleModels[actor].rootRot.vy = 0x800;
+                        *(s32*)0x1F800010 = -*(s32*)0x1F800004;
+                    }
+                    break;
+                }
+                g_BattleMovementSlots[*(s32*)0x1F80000C].unkC = *(s32*)0x1F800010;
+                break;
+
+            case 0xBD:
+                D_80162090 = 1;
+                state->unk12 = BattleUnitAnimScriptReadU16(actor, state->script);
+                state->unkC = BattleUnitAnimScriptReadU16(actor, state->script);
+                func_800CD5E4(actor, D_800F99E8, state->unk12, state->unkC);
+                break;
+
+            case 0xA6:
+                g_BattleModels[D_800FAFE0].rootTrans.vx = D_80163C80[D_800FAFE0].vx;
+                g_BattleModels[D_800FAFE0].rootTrans.vy = D_80163C80[D_800FAFE0].vy;
+                g_BattleModels[D_800FAFE0].rootTrans.vz = D_80163C80[D_800FAFE0].vz;
+                break;
+
+            case 0xAB:
+                // Go back to the saved place of unit D_800FAFE0 and put that
+                // unit in front of this one.
+                *(s32*)0x1F800000 = BattleUnitAnimScriptReadU16(actor, state->script);
+                state->unk12 = 0;
+                state->unkC = BattleUnitAnimScriptReadU16(actor, state->script);
+                g_BattleModels[actor].rootTrans.vx = D_80163C80[D_800FAFE0].vx;
+                g_BattleModels[actor].rootTrans.vy = D_80163C80[D_800FAFE0].vy;
+                g_BattleModels[actor].rootTrans.vz = D_80163C80[D_800FAFE0].vz;
+                g_BattleModels[actor].rootRot.vy = g_BattleModels[D_800FAFE0].defaultRotX;
+                state->unkC = 0;
+                state->unk12 = *(s32*)0x1F800000;
+                state->unk8 = 0x800 - g_BattleModels[D_801590CC].rootRot.vy;
+                state->unkA = ((state->unk12 * g_BattleModels[D_800FAFE0].scale) >> 12) +
+                              ((g_BattleModels[actor].collisionRadius * g_BattleModels[actor].scale) >> 12);
+                g_BattleModels[D_800FAFE0].rootTrans.vx =
+                    g_BattleModels[actor].rootTrans.vx - ((rsin(state->unk8) * state->unkA) >> 12);
+                g_BattleModels[D_800FAFE0].rootTrans.vz =
+                    g_BattleModels[actor].rootTrans.vz + ((rcos(state->unk8) * state->unkA) >> 12);
+                g_BattleModels[D_800FAFE0].rootTrans.vy = state->unkC;
+                break;
+
+            case 0xCC:
+                state->unk12 = 0;
+                *(s32*)0x1F800000 = 0;
+                state->unk10 = state->script[g_BattleModels[actor].scriptPc++];
+                BattleEntityGetCenter(g_BattleCurrentTargetMask, &state->center);
+                state->center.vx *= 2;
+                state->center.vz *= 2;
+                func_800CD860(
+                    actor, (s32)state->script, state->unk12, BattleSyncModelPositionTick, state->unk10, &state->center);
+                break;
+
+            case 0xA3:
+                g_AkaoCmd.params[0] = state->script[g_BattleModels[actor].scriptPc++];
+                g_AkaoCmd.opcode = 0xA4;
+                g_AkaoCmd.params[1] = 0;
+                AkaoExec();
+                break;
+
+            case 0xCB:
+                // A blink on one bone (0xFF: the root): delay, then the colour
+                // as three 5-bit parts.
+                *(s32*)0x1F800000 = state->script[g_BattleModels[actor].scriptPc++];
+                *(s32*)0x1F800004 = BattleUnitAnimScriptReadU16(actor, state->script);
+                *(s32*)0x1F800008 = state->script[g_BattleModels[actor].scriptPc++];
+                *(s32*)0x1F800018 = state->script[g_BattleModels[actor].scriptPc++];
+                *(s32*)0x1F80001C = state->script[g_BattleModels[actor].scriptPc++];
+                *(s32*)0x1F80000C = state->script[g_BattleModels[actor].scriptPc++];
+                value = state->script[g_BattleModels[actor].scriptPc++];
+                *(s32*)0x1F800010 = value;
+                color = ((u8)*(s32*)0x1F800008 << 10) | ((u8)*(s32*)0x1F800018 << 5) | (u8)*(s32*)0x1F80001C;
+                *(u32*)0x1F800014 = color;
+                if (*(s32*)0x1F800000 == 0xFF) {
+                    ((void (*)(s32, s32, u32, s32, s32))BattleSpawnBlinkEffect)(
+                        (s32)&g_BattleModels[actor].stageMatrix, *(s32*)0x1F800004, color, *(s32*)0x1F80000C, value);
+                } else {
+                    ((void (*)(s32, s32, u32, s32, s32))BattleSpawnBlinkEffect)(
+                        (s32)&g_BattleModels[actor].boneTransforms[*(s32*)0x1F800000], *(s32*)0x1F800004, color,
+                        *(s32*)0x1F80000C, value);
+                }
+                break;
+
+            case 0xD5:
+                state->unk12 = BattleUnitAnimScriptReadU16(actor, state->script);
+                *(s32*)0x1F800004 = BattleUnitAnimScriptReadU16(actor, state->script);
+                *(s32*)0x1F800000 = BattleUnitAnimScriptReadU16(actor, state->script);
+                *(s32*)0x1F800008 = state->script[g_BattleModels[actor].scriptPc++];
+                *(s32*)0x1F80000C = state->script[g_BattleModels[actor].scriptPc++];
+                state->unk10 = *(s32*)0x1F80000C;
+                func_800CD860(actor, (s32)state->script, state->unk12, BattleModelBounceTick, state->unk10,
+                              &g_BattleModels[D_800F99E8].rootTrans);
+                break;
+
+            case 0xCF:
+                state->unk12 = BattleUnitAnimScriptReadU16(actor, state->script);
+                *(s32*)0x1F800004 = BattleUnitAnimScriptReadU16(actor, state->script);
+                *(s32*)0x1F800000 = BattleUnitAnimScriptReadU16(actor, state->script);
+                *(s32*)0x1F800008 = state->script[g_BattleModels[actor].scriptPc++];
+                *(s32*)0x1F80000C = state->script[g_BattleModels[actor].scriptPc++];
+                state->unk10 = *(s32*)0x1F80000C;
+                func_800CD860(actor, (s32)state->script, state->unk12, BattleModelSettleTick, state->unk10,
+                              &g_BattleModels[D_800F99E8].rootTrans);
+                break;
+
+            case 0xE7:
+                *(s32*)0x1F800008 = state->script[g_BattleModels[actor].scriptPc++];
+                if (*(s32*)0x1F800008 == 0) {
+                    g_BattleModels[actor].specialFlags |= 4;
+                } else {
+                    g_BattleModels[actor].specialFlags &= ~4;
+                }
+                break;
+
+            case 0xF5:
+                // Change the enemy model, then restart its script.
+                *(s32*)0x1F80000C = state->script[g_BattleModels[actor].scriptPc++];
+                D_800F7DF4.enemies[actor - 4].modelIndex = *(s32*)0x1F80000C + 3;
+                ((void (*)(s16))BattleEnemyInitModelWithSettings)(actor);
+                g_BattleModels[actor].animControlFlags |= 1;
+                break;
+
+            case 0xD0:
+                state->unk12 = BattleUnitAnimScriptReadU16(actor, state->script);
+                *(s32*)0x1F800000 = state->script[g_BattleModels[actor].scriptPc++];
+                if (*(s32*)0x1F800000 >= 0) {
+                    if (*(s32*)0x1F800000 < 4) {
+                        state->unk10 = 5;
+                    } else if (*(s32*)0x1F800000 < 8) {
+                        state->unk10 = 8;
+                    }
+                }
+                if (D_801031F0 == 0) {
+                    func_800CD860(actor, (s32)state->script, state->unk12, BattleModelCurveMoveTick, state->unk10,
+                                  &g_BattleModels[D_800F99E8].rootTrans);
+                } else {
+                    BattleEntityGetCenter(g_BattleCurrentTargetMask, &state->center);
+                    func_800CD860(actor, (s32)state->script, state->unk12, BattleModelCurveMoveTick, state->unk10,
+                                  &state->center);
+                }
+                break;
+
+            case 0xF3:
+                // Wait: run this opcode again next i until the wait ends.
+                if (g_BattleModels[actor].scriptWaitFrames != 0) {
+                    g_BattleModels[actor].scriptWaitFrames--;
+                    g_BattleModels[actor].scriptPc--;
+                    state->running = 0;
+                    return;
+                }
+                break;
+
+            case 0xF4:
+                g_BattleModels[actor].scriptWaitFrames = state->script[g_BattleModels[actor].scriptPc++];
+                break;
+
+            case 0xC5:
+                g_BattleModels[actor].scriptWaitFrames = g_BattleModelFadeFrames;
+                break;
+
+            case 0xFA:
+                BattleModelRestoreVelocity(actor);
+                break;
+
+            case 0xC2:
+                *(s32*)0x1F800000 = state->script[g_BattleModels[actor].scriptPc++];
+                *(s32*)0x1F800004 = BattleEffectRegister(BattleFixedPointRampSpawnChildEffects);
+                g_BattleEffectSlots[*(s32*)0x1F800004].rampSpawn.unk8 = D_800FA6D4;
+                i = func_800B888C(D_800FA6D4);
+                g_BattleEffectSlots[*(s32*)0x1F800004].rampSpawn.unkA = D_800F99EC[i].unk0;
+                g_BattleEffectSlots[*(s32*)0x1F800004].rampSpawn.unkE = D_800F99EC[i].unk2;
+                g_BattleEffectSlots[*(s32*)0x1F800004].rampSpawn.unk6 = D_800F99EC[i].unk8;
+                g_BattleEffectSlots[*(s32*)0x1F800004].rampSpawn.unk19 = D_800F99EC[i].unkA;
+                g_BattleEffectSlots[*(s32*)0x1F800004].rampSpawn.framesLeft = *(s32*)0x1F800000;
+                break;
+
+            case 0xF7:
+                D_800F8CF0 = 0;
+                *(s32*)0x1F800000 = state->script[g_BattleModels[actor].scriptPc++];
+                ((void (*)(s32, s32, s32))BattleSpawnActorRampEffect)(g_BattleCurrentTargetMask, *(s32*)0x1F800000, 1);
+                break;
+
+            case 0xA1:
+                D_800F8CF0 = 0;
+                *(s32*)0x1F800000 = state->script[g_BattleModels[actor].scriptPc++];
+                *(s32*)0x1F800004 = state->script[g_BattleModels[actor].scriptPc++];
+                ((void (*)(s32, s32))BattleSpawnGlobalRampEffect)(*(s32*)0x1F800000, *(s32*)0x1F800004);
+                break;
+
+            case 0xBE:
+                D_800F8CF0 = 1;
+                *(s32*)0x1F800000 = state->script[g_BattleModels[actor].scriptPc++];
+                if (g_BattleData.actors[D_801590CC].charId != 2 || *(s32*)0x1F800000 != 8 ||
+                    !(g_BattleData.actors[D_800FA6D4].D_801636C0 & 0x800)) {
+                    ((void (*)(s32, s32, s32))BattleSpawnActorRampEffect)(
+                        g_BattleCurrentTargetMask, *(s32*)0x1F800000, 1);
+                }
+                break;
+
+            case 0xF6:
+                if (D_800F8378 == 0) {
+                    if ((D_80161DE8 >> actor) & 1) {
+                        BattleReapplyEffectFromState(actor, 1);
+                    }
+                } else if (D_80151200[actor].D_8015120C & 0x10) {
+                    BattleReapplyEffectFromState(actor, 1);
+                }
+                break;
+
+            case 0xCE:
+                // Enemies skip to the next 0xCD.
+                if (actor >= 4) {
+                    while (state->script[g_BattleModels[actor].scriptPc++] != 0xCD) {
+                    }
+                }
+                break;
+
+            case 0xB3:
+                if (D_80151200[actor].D_80151200 & 0x1000) {
+                    while (state->script[g_BattleModels[actor].scriptPc++] != 0xB2) {
+                    }
+                }
+                break;
+
+            case 0xBF:
+                *(s32*)0x1F800000 = state->script[g_BattleModels[actor].scriptPc++];
+                *(s32*)0x1F800004 = state->script[g_BattleModels[actor].scriptPc++];
+                (&D_80166F68)[*(s32*)0x1F800000] = *(s32*)0x1F800004;
+                BattleApplyToggleFlag();
+                break;
+
+            case 0xC1:
+                g_BattleModels[actor].scriptPc = 0;
+                while (state->script[g_BattleModels[actor].scriptPc++] != 0xC9) {
+                }
+                break;
+
+            case 0xCA:
+                if (D_801518DC) {
+                    g_BattleModels[actor].scriptPc = 0;
+                    while (state->script[g_BattleModels[actor].scriptPc++] != 0xC9) {
+                    }
+                }
+                break;
+
+            case 0xED:
+                // Step back: 0x204 units against the direction the unit faces.
+                *(s32*)0x1F800000 = g_BattleModels[actor].rootRot.vy;
+                g_BattleModels[actor].rootTrans.vx -= (rsin(*(s32*)0x1F800000) * 0x204) >> 12;
+                g_BattleModels[actor].rootTrans.vz -= (rcos(*(s32*)0x1F800000) * 0x204) >> 12;
+                break;
+
+            case 0xE4:
+                *(s32*)0x1F800000 = g_BattleModels[actor].rootRot.vy + 0x800;
+                g_BattleModels[actor].rootTrans.vx -= (rsin(*(s32*)0x1F800000) * 0x204) >> 12;
+                g_BattleModels[actor].rootTrans.vz -= (rcos(*(s32*)0x1F800000) * 0x204) >> 12;
+                break;
+
+            case 0xB1:
+                *(s32*)0x1F800000 = g_BattleModels[actor].rootRot.vy;
+                g_BattleModels[actor].rootTrans.vx -= (rsin(*(s32*)0x1F800000) * 0x102) >> 12;
+                g_BattleModels[actor].rootTrans.vz -= (rcos(*(s32*)0x1F800000) * 0x102) >> 12;
+                break;
+
+            case 0xB0:
+                *(s32*)0x1F800000 = g_BattleModels[actor].rootRot.vy + 0x800;
+                g_BattleModels[actor].rootTrans.vx -= (rsin(*(s32*)0x1F800000) * 0x102) >> 12;
+                g_BattleModels[actor].rootTrans.vz -= (rcos(*(s32*)0x1F800000) * 0x102) >> 12;
+                break;
+
+            case 0xD7:
+                *(s32*)0x1F800000 = state->script[g_BattleModels[actor].scriptPc++];
+                *(s32*)0x1F800004 = state->script[g_BattleModels[actor].scriptPc++];
+                state->unkA = BattleDetachedRegister(BattleApplyDelayedFlagTick);
+                g_BattleDetachedSlots[state->unkA].delay.framesLeft = *(s32*)0x1F800000;
+                g_BattleDetachedSlots[state->unkA].delay.unk6 = *(s32*)0x1F800004;
+                g_BattleDetachedSlots[state->unkA].delay.actor = actor;
+                break;
+
+            case 0xD8:
+                *(s32*)0x1F800000 = state->script[g_BattleModels[actor].scriptPc++];
+                *(s32*)0x1F800004 = BattleUnitAnimScriptReadU16(actor, state->script);
+                state->unkA = BattleDetachedRegister(BattleApplyDelayedActionTick);
+                g_BattleDetachedSlots[state->unkA].delay.framesLeft = *(s32*)0x1F800000;
+                g_BattleDetachedSlots[state->unkA].delay.unk6 = *(s32*)0x1F800004;
+                break;
+
+            case 0x9E:
+                if (actor == D_800FA6D4) {
+                    if (g_BattleEffectCount == 0) {
+                        g_BattleModels[actor].ready = 1;
+                        return;
+                    }
+                    g_BattleModels[actor].scriptPc--;
+                    return;
+                }
+                if (g_BattleModels[D_800FA6D4].ready == 1 && g_BattleEffectCount == 0) {
+                    g_BattleModels[actor].ready = 1;
+                    return;
+                }
+                g_BattleModels[actor].scriptPc--;
+                return;
+
+            case 0xEE:
+            case 0xFF:
+                // Back to the idle animation of the unit.
+                D_80151200[actor].D_8015120C &= ~4;
+                g_BattleModels[actor].ready = 1;
+                D_80151200[actor].D_8015120C &= ~8;
+                D_80163784[actor] = g_BattleData.actors[actor].idleActionId;
+                g_BattleModels[actor].animId = D_80163784[actor];
+                state->script = scripts[g_BattleModels[actor].animId];
+                BattleResetUnitAnimScript(actor);
+                break;
+
+            case 0xF1:
+                D_80151200[actor].D_8015120C &= ~4;
+                g_BattleModels[actor].ready = 1;
+                D_80151200[actor].D_8015120C &= ~8;
+                g_BattleModels[actor].scriptPc--;
+                return;
+
+            case 0xA0:
+                // Attach the target to bone n of this unit, turned around.
+                D_80151200[D_800F99E8].D_8015120C |= 1;
+                *(s32*)0x1F800000 = state->script[g_BattleModels[actor].scriptPc++];
+                BattleBoneSetParentMatrix(&g_BattleModels[actor].boneTransforms[*(s32*)0x1F800000].m,
+                                          (BattleModelSub*)&g_BattleModels[D_800F99E8].stageMatrix);
+                g_BattleModels[D_800F99E8].rootTrans.vx = g_BattleModels[D_800F99E8].rootTrans.vy =
+                    g_BattleModels[D_800F99E8].rootTrans.vz = g_BattleModels[D_800F99E8].rootRot.vx =
+                        g_BattleModels[D_800F99E8].rootRot.vy = 0;
+                g_BattleModels[D_800F99E8].rootRot.vz = 0x800;
+                g_BattleModels[D_800F99E8].specialFlags |= 0x10;
+                break;
+
+            case 0xAF:
+                // Attach the target to bone n of this unit.
+                D_80151200[D_800F99E8].D_8015120C |= 1;
+                *(s32*)0x1F800000 = state->script[g_BattleModels[actor].scriptPc++];
+                BattleBoneSetParentMatrix(&g_BattleModels[actor].boneTransforms[*(s32*)0x1F800000].m,
+                                          (BattleModelSub*)&g_BattleModels[D_800F99E8].stageMatrix);
+                g_BattleModels[D_800F99E8].rootTrans.vx = g_BattleModels[D_800F99E8].rootTrans.vy =
+                    g_BattleModels[D_800F99E8].rootTrans.vz = g_BattleModels[D_800F99E8].rootRot.vx =
+                        g_BattleModels[D_800F99E8].rootRot.vy = g_BattleModels[D_800F99E8].rootRot.vz = 0;
+                g_BattleModels[D_800F99E8].specialFlags |= 0x10;
+                break;
+
+            case 0xAE:
+                // Release the target to its saved place.
+                D_80151200[D_800F99E8].D_8015120C &= ~1;
+                BattleBoneSetParentMatrix(&D_800F8158[0].m, (BattleModelSub*)&g_BattleModels[D_800F99E8].stageMatrix);
+                g_BattleModels[D_800F99E8].rootTrans.vx = D_80163C80[D_800F99E8].vx;
+                g_BattleModels[D_800F99E8].rootTrans.vy = D_80163C80[D_800F99E8].vy;
+                g_BattleModels[D_800F99E8].rootTrans.vz = D_80163C80[D_800F99E8].vz;
+                g_BattleModels[D_800F99E8].rootRot.vx = g_BattleModels[D_800F99E8].rootRot.vy =
+                    g_BattleModels[D_800F99E8].rootRot.vz = 0;
+                g_BattleModels[D_800F99E8].specialFlags &= ~0x10;
+                break;
+
+            case 0x9D:
+                *(s32*)0x1F800000 = state->script[g_BattleModels[actor].scriptPc++];
+                switch (*(s32*)0x1F800000) {
+                case 0:
+                    func_801B00B0(g_BattleCurrentTargetMask, D_801590CC);
+                    break;
+                case 1:
+                    func_801B00D0(g_BattleCurrentTargetMask, D_801590CC);
+                    break;
+                case 2:
+                    func_801B00F0(g_BattleCurrentTargetMask, D_801590CC);
+                    break;
+                case 3:
+                    func_801B0110(g_BattleCurrentTargetMask, D_801590CC);
+                    break;
+                case 4:
+                    func_801B0130(g_BattleCurrentTargetMask, D_801590CC);
+                    break;
+                case 5:
+                    func_801B0150(g_BattleCurrentTargetMask, D_801590CC);
+                    break;
+                case 6:
+                    func_801B0170(g_BattleCurrentTargetMask, D_801590CC);
+                    break;
+                }
+                break;
+
+            case 0xDA:
+                value = state->script[g_BattleModels[actor].scriptPc++];
+                g_BattleModels[actor].currentActionId = 2;
+                g_BattleModels[actor].attackEffectId = value;
+                break;
+
+            case 0x96:
+                state->unkA = state->script[g_BattleModels[actor].scriptPc++];
+                state->unkC = state->script[g_BattleModels[actor].scriptPc++];
+                state->unkE = D_800EEA80[SysGetPartyPlayerStructureAddressByPartyId(actor)->weapon.weaponModel & 0xF];
+                BattleSpawnSpriteEffect(
+                    D_800FA6D4, actor, D_800FA6D8[actor].unk8, state->unkE, state->unkA, state->unkC);
+                break;
+
+            case 0xDC:
+                // The values from 0x1A on are scaled by the model.
+                state->unkA = state->script[g_BattleModels[actor].scriptPc++];
+                rotValue = BattleUnitAnimScriptReadU16(actor, state->script);
+                rot = &g_BattleModels[actor].defaultRotY;
+                rot[state->unkA] = (rotValue * g_BattleModels[actor].scale) >> 12;
+                break;
+
+            case 0xDE:
+                state->unkA = state->script[g_BattleModels[actor].scriptPc++];
+                state->unkC = state->script[g_BattleModels[actor].scriptPc++];
+                BattleSpawnSpriteEffectAtSubModel(D_800FA6D4, actor, state->unkA, state->unkC);
+                break;
+
+            case 0xDD:
+                state->unkA = state->script[g_BattleModels[actor].scriptPc++];
+                state->unkC = state->script[g_BattleModels[actor].scriptPc++];
+                BattleSpawnSpriteEffectAtSubModel2(D_800FA6D4, actor, state->unkA, state->unkC);
+                break;
+
+            case 0xAD:
+                state->unk10 = state->script[g_BattleModels[actor].scriptPc++];
+                state->unkE = BattleUnitAnimScriptReadU16(actor, state->script);
+                state->unkA = state->script[g_BattleModels[actor].scriptPc++];
+                state->unkC = state->script[g_BattleModels[actor].scriptPc++];
+                BattleSpawnSpriteEffect(
+                    D_800FA6D4, actor,
+                    &g_BattleModels[actor].boneTransforms[g_BattleModels[actor].boneIndices[state->unk10]], state->unkE,
+                    state->unkA, state->unkC);
+                break;
+
+            case 0xDB:
+                state->unkE = BattleUnitAnimScriptReadU16(actor, state->script);
+                state->unkA = state->script[g_BattleModels[actor].scriptPc++];
+                state->unkC = state->script[g_BattleModels[actor].scriptPc++];
+                BattleSpawnSpriteEffect(
+                    D_800FA6D4, actor, D_800FA6D8[actor].unk8, state->unkE, state->unkA, state->unkC);
+                break;
+
+            case 0xF0:
+                BattleSpawnPartFlickerEffect(actor);
+                break;
+
+            case 0xB5:
+                state->center.vx = BattleUnitAnimScriptReadU16(actor, state->script);
+                state->center.vy = BattleUnitAnimScriptReadU16(actor, state->script);
+                state->center.vz = BattleUnitAnimScriptReadU16(actor, state->script);
+                state->unkA = state->script[g_BattleModels[actor].scriptPc++];
+                state->unkC = BattleUnitAnimScriptReadU16(actor, state->script);
+                state->unkE = BattleUnitAnimScriptReadU16(actor, state->script);
+                ((void (*)(s32, SVECTOR*, s32, s32, s32))func_800D415C)(
+                    actor, &state->center, state->unkA, state->unkC, state->unkE);
+                break;
+
+            case 0xA4:
+                effectSlot = BattleDetachedRegister(BattleSpawnPartEffectTick);
+                g_BattleDetachedSlots[effectSlot].partEffect.hitFlashType = 2;
+                g_BattleDetachedSlots[effectSlot].partEffect.unk4 = 0x1F0;
+                break;
+
+            case 0xA5:
+                effectSlot = BattleDetachedRegister(BattleSpawnPartEffectTick);
+                g_BattleDetachedSlots[effectSlot].partEffect.hitFlashType = 3;
+                g_BattleDetachedSlots[effectSlot].partEffect.unk4 = 0x1E9;
+                break;
+
+            case 0xE6:
+                effectSlot = BattleDetachedRegister(BattleSpawnPartEffectTick);
+                g_BattleDetachedSlots[effectSlot].partEffect.hitFlashType = 0;
+                g_BattleDetachedSlots[effectSlot].partEffect.unk4 = 0xD;
+                break;
+
+            case 0xE0:
+                effectSlot = BattleDetachedRegister(BattleSpawnPartEffectTick);
+                g_BattleDetachedSlots[effectSlot].partEffect.hitFlashType = 1;
+                g_BattleDetachedSlots[effectSlot].partEffect.unk4 = 0x24;
+                break;
+
+            case 0x90:
+                // Units 6 to 9 set one colour of the CLUT of unit 4: 6 and 8
+                // in the first half of rows 0 and 1, 7 and 9 in the second.
+                state->unk15 = state->script[g_BattleModels[actor].scriptPc++];
+                switch (actor) {
+                case 6:
+                    *(s32*)0x1F800000 = 0;
+                    *(s32*)0x1F800004 = state->unk15;
+                    break;
+                case 7:
+                    *(s32*)0x1F800000 = 0;
+                    *(s32*)0x1F800004 = state->unk15 + 8;
+                    break;
+                case 8:
+                    *(s32*)0x1F800000 = 1;
+                    *(s32*)0x1F800004 = state->unk15;
+                    break;
+                case 9:
+                    *(s32*)0x1F800000 = 1;
+                    *(s32*)0x1F800004 = state->unk15 + 8;
+                    break;
+                }
+                ((BattleClutRow*)D_800F8CF4[4])[*(s32*)0x1F800000].c[*(s32*)0x1F800004] =
+                    BattleUnitAnimScriptReadU16(actor, state->script);
+                break;
+
+            case 0x9B:
+                D_80162090 = 1;
+                break;
+
+            case 0x9F:
+                D_80162090 = 0;
+                break;
+
+            case 0xC6:
+                g_BattleModelFadeFrames = state->script[g_BattleModels[actor].scriptPc++];
+                break;
+
+            case 0xE2:
+                g_BattleModels[actor].animControlFlags |= ANIM_CTRL_FADE_OUT;
+                break;
+
+            case 0xE1:
+                g_BattleModels[actor].animControlFlags |= ANIM_CTRL_FADE_IN;
+                break;
+
+            case 0xE8:
+                BattleDispatchModelLoadImage(actor);
+                break;
+
+            case 0xAC:
+                // Load the effect overlay of a weapon or a limit to 0x801B0000.
+                g_BattleModels[actor].animControlFlags |= 0x20;
+                D_80151200[actor].D_80151200 = g_BattleData.actors[actor].D_801636C0;
+                g_BattleModels[actor].rootRot.vy = g_BattleModels[actor].defaultRotX;
+                state->unkA = state->script[g_BattleModels[actor].scriptPc++];
+                if (state->unkA == 10) {
+                    state->unkC = SysGetPartyPlayerStructureAddressByPartyId(actor)->weapon.weaponModel & 0xF0;
+                    switch (state->unkC) {
+                    case 0x10:
+                        state->unkE = 5;
+                        break;
+                    case 0x20:
+                        state->unkE = 6;
+                        break;
+                    case 0:
+                    default:
+                        state->unkE = 4;
+                        break;
+                    }
+                    SysCdromStartLoadLzs(
+                        *&D_800EEA48[state->unkE].sector, *&D_800EEA48[state->unkE].size, (u_long*)0x801B0000, NULL);
+                } else {
+                    SysCdromStartLoadLzs(
+                        *&D_800EEA48[state->unkA].sector, *&D_800EEA48[state->unkA].size, (u_long*)0x801B0000, NULL);
+                }
+                break;
+
+            case 0xA2:
+                // Load another player model in place (a change of form).
+                state->unkE = state->script[g_BattleModels[actor].scriptPc++];
+                D_800F8384[actor] = D_80103200 + actor * 0xF000;
+                BattleLoadPlayerTexture(actor);
+                BattleLoadPlayerModel(actor);
+                ((BattleModelFileHeader*)D_800F8384[actor])->settingsAddress += (u32)D_800F8384[actor];
+                settings = (BattleModelSettings*)((BattleModelFileHeader*)D_800F8384[actor])->settingsAddress;
+                for (i = 0; i < 74; i++) {
+                    settings->unk68[i] += ((BattleModelFileHeader*)D_800F8384[actor])->settingsAddress;
+                }
+                BattlePlayerInitModelWithSettings(actor);
+                D_80163784[actor] = g_BattleData.actors[actor].idleActionId = g_BattleModels[actor].animId =
+                    state->unkE;
+                g_BattleModels[actor].animControlFlags |= 5;
+                g_BattleModels[actor].specialFlags &= ~BATTLE_MODEL_INACTIVE;
+                func_800BBA84(0x2D9, actor, 0);
+                return;
+
+            case 0xD6:
+                state->unkA = state->script[g_BattleModels[actor].scriptPc++];
+                state->unkC = BattleDetachedRegister(BattleApplyGatedDelayedTick);
+                g_BattleDetachedSlots[state->unkC].delay.unk6 = actor;
+                g_BattleDetachedSlots[state->unkC].delay.framesLeft = state->unkA;
+                break;
+
+            case 0xEC:
+                if (D_801518DC == 0) {
+                    func_800D0C80(actor);
+                } else {
+                    g_BattleModels[actor].scriptPc--;
+                    state->running = 0;
+                }
+                break;
+
+            case 0x97:
+                *(s32*)0x1F800000 = state->script[g_BattleModels[actor].scriptPc++];
+                *(s32*)0x1F800004 = state->script[g_BattleModels[actor].scriptPc++];
+                BattleSpawnEffectByType(actor, *(s32*)0x1F800000, *(s32*)0x1F800004);
+                break;
+
+            case 0x98:
+                *(s32*)0x1F800000 = state->script[g_BattleModels[actor].scriptPc++];
+                state->unk14 = BattleEffectRegister(BattleFixedPointRampRepeatTick);
+                g_BattleEffectSlots[state->unk14].rampRepeat.repeatsLeft = func_800C60F4();
+                g_BattleEffectSlots[state->unk14].rampRepeat.delayLeft = *(s32*)0x1F800000;
+                break;
+
+            case 0xEA:
+                state->unk14 = BattleEffectRegister(BattleFixedPointRampRepeatTick);
+                g_BattleEffectSlots[state->unk14].rampRepeat.repeatsLeft = func_800C60F4();
+                g_BattleEffectSlots[state->unk14].rampRepeat.delayLeft = 0;
+                break;
+
+            case 0xEB:
+                if (D_801518DC == 0) {
+                    BattleDispatchModelRunScript(actor);
+                } else {
+                    g_BattleModels[actor].scriptPc--;
+                    state->running = 0;
+                }
+                break;
+
+            case 0xAA:
+                D_801590DC = 0;
+                break;
+
+            case 0xA7:
+                g_BattleModels[actor].nextAnimId = state->script[g_BattleModels[actor].scriptPc++];
+                g_BattleModels[actor].animInProgress = 0;
+                D_800FA6D8[actor].unk0 = 0;
+                if (D_80151200[actor].D_80151236 != 0) {
+                    for (i = 0; i < D_80151200[actor].D_80151236; i++) {
+                        func_800CD400(actor, offsets, base);
+                    }
+                }
+                state->running = 0;
+                break;
+
+            case 0xB6:
+                BattleDetachedRegister(BattleClearEffectAndFlag);
+                g_BattleModels[actor].nextAnimId = state->script[g_BattleModels[actor].scriptPc++];
+                g_BattleModels[actor].animInProgress = 0;
+                D_800FA6D8[actor].unk0 = 0;
+                if (D_80151200[actor].D_80151236 != 0) {
+                    for (i = 0; i < D_80151200[actor].D_80151236; i++) {
+                        func_800CD400(actor, offsets, base);
+                    }
+                }
+                state->running = 0;
+                break;
+
+            default:
+                // Any other byte is the animation to play next.
+                nextAnimation = state->opcode;
+                g_BattleModels[actor].animInProgress = 0;
+                g_BattleModels[actor].nextAnimId = nextAnimation;
+                D_80151200[actor].D_80151236 = 0;
+                D_800FA6D8[actor].unk0 = 0;
+                state->running = 0;
+                break;
+            }
+        }
+    }
+
+    if (!(D_80151200[actor].D_8015120C & 2)) {
+        D_80151200[actor].D_80151236++;
+        if (g_BattleModels[actor].animId != D_80163784[actor]) {
+            func_800CD400(actor, offsets, base);
+            return;
+        }
+        // The idle animation runs at the speed in D_80151233.
+        switch (D_80151200[actor].D_80151233) {
+        case 0:
+        default:
+            func_800CD400(actor, offsets, base);
+            break;
+        case 1:
+            func_800CD400(actor, offsets, base);
+            func_800CD400(actor, offsets, base);
+            break;
+        case 2:
+            if (D_801516F4 & 1) {
+                func_800CD400(actor, offsets, base);
+            }
+            break;
+        case 3:
+            g_BattleModels[actor].animInProgress = 0;
+            D_800FA6D8[actor].unk0 = 0;
+            func_800CD400(actor, offsets, base);
+            break;
+        }
+    }
+}
+
+// Steps the body animation of one actor, then its weapon animation when the
+// model has one. Party weapons use the offsets from entry 0x34, the others
+// from entry 0x10.
+void func_800CD400(s16 actor, s32* offsets, u8* base) {
+    g_BattleModels[actor].scriptEnabled = BattleModelReadAnimIntoMatrix(
+        actor, g_BattleModels[actor].numBones, base + offsets[g_BattleModels[actor].nextAnimId]);
+    if (actor < 4) {
+        if (g_BattleModels[actor].deathType & 0x80) {
+            BattleWeaponReadAnimIntoMatrix(
+                actor, D_800FA6D8[actor].unk3C, base + offsets[g_BattleModels[actor].nextAnimId + 0x34]);
+        }
+    } else {
+        if (g_BattleModels[actor].deathType & 0x80) {
+            BattleWeaponReadAnimIntoMatrix(
+                actor, D_800FA6D8[actor].unk3C, base + offsets[g_BattleModels[actor].nextAnimId + 0x10]);
+        }
+    }
+}
 
 static s16 BattleUnitAnimScriptReadU16(s16 arg0, u8* arg1) {
     u32 val;
@@ -1180,7 +2521,20 @@ static s16 BattleUnitAnimScriptReadU16(s16 arg0, u8* arg1) {
     return (arg1[g_BattleModels[arg0].scriptPc++] << 8) + val;
 }
 
-INCLUDE_ASM("asm/us/battle/nonmatchings/battle2", func_800CD5E4);
+// Places model dst in front of model src: at dist (scaled by dst) plus the
+// collision radius of src, along the direction src faces, at height y. dst
+// gets that direction as its Y rotation.
+void func_800CD5E4(u8 dst, u8 src, s16 dist, s16 y) {
+    *(s32*)0x1F800000 = 0x800 - g_BattleModels[src].defaultRotX;
+    *(s32*)0x1F800004 = ((dist * g_BattleModels[dst].scale) >> 12) +
+                        ((g_BattleModels[src].collisionRadius * g_BattleModels[src].scale) >> 12);
+    g_BattleModels[dst].rootTrans.vx =
+        g_BattleModels[src].rootTrans.vx - ((rsin(*(s32*)0x1F800000) * *(s32*)0x1F800004) >> 12);
+    g_BattleModels[dst].rootTrans.vz =
+        g_BattleModels[src].rootTrans.vz + ((rcos(*(s32*)0x1F800000) * *(s32*)0x1F800004) >> 12);
+    g_BattleModels[dst].rootTrans.vy = y;
+    g_BattleModels[dst].rootRot.vy = *(s32*)0x1F800000;
+}
 
 static void BattleModelRestoreVelocity(u8 arg0) {
     g_BattleModels[arg0].rootTrans.vx = D_80163C80[arg0].vx;
@@ -1193,7 +2547,66 @@ static void BattleClearEffectAndFlag(void) {
     g_BattleDetachedSlots[g_BattleDetachedCursor].raw.D_801621F0 = -1;
 }
 
-INCLUDE_ASM("asm/us/battle/nonmatchings/battle2", func_800CD860);
+// Starts a movement slot (cb) that moves actor in frames steps to a point
+// near pos: dist (scaled by the actor) plus the target's collision radius
+// away, at angle 0x800 minus the target's facing. One target (D_800F99E8)
+// gives its D_8015122C as the facing. With D_801031F0 set, the facing, radius
+// and scale are averages over the targets in g_BattleCurrentTargetMask. The
+// steps are 0 when actor is the target. The slot also takes the words at
+// 0x1F800000 and 0x1F800004 and the bytes at 0x1F800008 and 0x1F80000C.
+void func_800CD860(s16 actor, s32 arg1, s16 dist, void (*cb)(void), s16 frames, SVECTOR* pos) {
+    s16 angle;
+    s16 radius;
+    s16 x;
+    s16 z;
+    s32 i;
+    u8 n; // the target count, then the movement slot
+    s32 sumRot;
+    s16 sumRadius;
+    s16 sumScale;
+
+    if (D_801031F0 == 0) {
+        radius = ((dist * g_BattleModels[actor].scale) >> 12) +
+                 ((g_BattleModels[D_800F99E8].collisionRadius * g_BattleModels[D_800F99E8].scale) >> 12);
+        angle = 0x800 - D_80151200[D_800F99E8].D_8015122C;
+    } else {
+        sumRot = 0;
+        n = 0;
+        sumScale = 0;
+        sumRadius = 0;
+        for (i = 0; i < 10; i++) {
+            if ((g_BattleCurrentTargetMask >> i) & 1) {
+                n++;
+                sumRot += g_BattleModels[i].defaultRotX;
+                sumRadius += g_BattleModels[i].collisionRadius;
+                sumScale += g_BattleModels[i].scale;
+            }
+        }
+        sumRot /= n;
+        sumRadius /= n;
+        sumScale /= n;
+        radius = ((dist * g_BattleModels[actor].scale) >> 12) + ((sumRadius * sumScale) >> 12);
+        angle = 0x800 - sumRot;
+    }
+    x = pos->vx - ((rsin(angle) * radius) >> 12);
+    z = pos->vz + ((rcos(angle) * radius) >> 12);
+    n = BattleMovementRegister(cb);
+    g_BattleMovementSlots[n].D_801620B6 = D_800F99E8;
+    g_BattleMovementSlots[n].D_801620B4 = actor;
+    if (D_800F99E8 == actor) {
+        g_BattleMovementSlots[n].unkC = 0;
+        g_BattleMovementSlots[n].unkE = 0;
+    } else {
+        g_BattleMovementSlots[n].unkC = (x - g_BattleModels[actor].rootTrans.vx) / frames;
+        g_BattleMovementSlots[n].unkE = (z - g_BattleModels[actor].rootTrans.vz) / frames;
+    }
+    g_BattleMovementSlots[n].unk10 = *(s32*)0x1F800000;
+    g_BattleMovementSlots[n].unk14 = *(s32*)0x1F800004;
+    g_BattleMovementSlots[n].unk19 = *(u8*)0x1F800008;
+    g_BattleMovementSlots[n].unk1A = *(u8*)0x1F80000C;
+    g_BattleMovementSlots[n].D_801620B0 = frames;
+    g_BattleMovementSlots[n].unk18 = D_80166F58;
+}
 
 static void BattleResetUnitAnimScript(s16 arg0) {
     g_BattleModels[arg0].scriptEnabled = 1;
@@ -1457,7 +2870,82 @@ void BattleFixedPointRampSpawnChildEffectsWithFade(void) {
     g_BattleEffectSlots[g_BattleEffectCursor].rampSpawn.framesLeft--;
 }
 
-INCLUDE_ASM("asm/us/battle/nonmatchings/battle2", func_800CEB48);
+extern u8 D_800F8378;
+extern s16 D_80161DE8;
+extern u8 D_800FA9C0;
+extern u8 D_80162090;
+void func_800CEB48(void) {
+    s32 attacker;
+    s32 target;
+
+    if (g_BattleEffectSlots[g_BattleEffectCursor].rampSpawn.unk10 != -1) {
+        if (g_BattleEffectSlots[g_BattleEffectCursor].rampSpawn.unkA == -1 &&
+            g_BattleEffectSlots[g_BattleEffectCursor].rampSpawn.unkC >= 4) {
+            func_800BBA84(5, g_BattleEffectSlots[g_BattleEffectCursor].rampSpawn.unk8, 0);
+        } else {
+            func_800BBA84(g_BattleEffectSlots[g_BattleEffectCursor].rampSpawn.unk10,
+                          g_BattleEffectSlots[g_BattleEffectCursor].rampSpawn.unk8, 0);
+        }
+    }
+    if ((u8)g_BattleEffectSlots[g_BattleEffectCursor].rampSpawn.unk14 != 0xFF) {
+        s32 dst = BattleDetachedRegister(BattleApplyFacingFlipTick);
+        g_BattleDetachedSlots[dst].raw.unk8 = g_BattleEffectSlots[g_BattleEffectCursor].rampSpawn.unk8;
+        *(s32*)0x1F800000 = dst;
+        g_BattleDetachedSlots[dst].raw.unk14 = g_BattleEffectSlots[g_BattleEffectCursor].rampSpawn.unk14;
+    }
+
+    attacker = g_BattleEffectSlots[g_BattleEffectCursor].rampSpawn.unkC;
+    target = g_BattleEffectSlots[g_BattleEffectCursor].rampSpawn.unk8;
+    if (attacker != target) {
+        if (g_BattleModels[target].queuedActionId == 0x33) {
+            if (target >= 4) {
+                s32 flag =
+                    ((u8)D_800F8378 == 0) ? (((s16)D_80161DE8 >> target) & 1) : (D_80151200[target].D_8015120C & 0x10);
+                if (flag != 0) {
+                    BattleReapplyEffectFromState(target, 1);
+                }
+            } else {
+                g_BattleModels[target].ready = 1;
+            }
+        } else {
+            g_BattleModels[g_BattleEffectSlots[g_BattleEffectCursor].rampSpawn.unk8].ready = 0;
+            if (g_BattleData.activeEncounter.setup.stageID == 0x4E &&
+                ((D_80163B38 == 0xF && g_BattleModels[D_801590CC].attackEffectId == 6 &&
+                  g_BattleModels[D_801590CC].currentActionId == 0x14) ||
+                 D_800FA6D4 == 4)) {
+                g_BattleModels[g_BattleEffectSlots[g_BattleEffectCursor].rampSpawn.unk8].animId = 1;
+                g_BattleData.actors[4].idleActionId = 5;
+            } else {
+                g_BattleModels[g_BattleEffectSlots[g_BattleEffectCursor].rampSpawn.unk8].animId =
+                    g_BattleModels[g_BattleEffectSlots[g_BattleEffectCursor].rampSpawn.unk8].queuedActionId;
+            }
+            D_80151200[g_BattleEffectSlots[g_BattleEffectCursor].rampSpawn.unk8].D_8015120C |= 8;
+            g_BattleModels[g_BattleEffectSlots[g_BattleEffectCursor].rampSpawn.unk8].animControlFlags |= 1;
+            D_800FA9C0 = g_BattleEffectSlots[g_BattleEffectCursor].rampSpawn.unk8;
+            if (g_BattleModels[D_801590CC].attackEffectId != 0x15 ||
+                g_BattleModels[D_801590CC].currentActionId != 0xD) {
+                if (!(g_BattleModels[D_800FA6D4].deathType & 0x40) && D_801031F0 == 0) {
+                    s32 flags = D_80151200[D_800FA6D4].D_80151200;
+                    if (!(flags & 0x4000) && !(flags & 0x400) && D_80162090 == 0) {
+                        g_BattleModels[D_800FA6D4].rootRot.vy = D_80151200[D_800FA6D4].D_8015122C;
+                    }
+                }
+            }
+        }
+    } else if (((s16)D_80161DE8 >> g_BattleEffectSlots[g_BattleEffectCursor].rampSpawn.unkC) & 1) {
+        if (g_BattleEffectSlots[g_BattleEffectCursor].rampSpawn.unkC >= 4) {
+            g_BattleModels[g_BattleEffectSlots[g_BattleEffectCursor].rampSpawn.unkC].animId =
+                g_BattleModels[g_BattleEffectSlots[g_BattleEffectCursor].rampSpawn.unkC].queuedActionId;
+            g_BattleModels[g_BattleEffectSlots[g_BattleEffectCursor].rampSpawn.unk8].animControlFlags |= 1;
+            D_80151200[g_BattleEffectSlots[g_BattleEffectCursor].rampSpawn.unk8].D_8015120C |= 8;
+            D_800FA9C0 = g_BattleEffectSlots[g_BattleEffectCursor].rampSpawn.unk8;
+        }
+    } else if (g_BattleActionQueue[D_801590E0].unk1 == 3) {
+        g_BattleModels[g_BattleEffectSlots[g_BattleEffectCursor].rampSpawn.unkC].ready = 1;
+    }
+
+    g_BattleEffectSlots[g_BattleEffectCursor].rampSpawn.unk0 = -1;
+}
 
 static void BattleShakeModelYTick(void) {
     s16 index;
@@ -1730,15 +3218,51 @@ static void BattleFixedPointRampRepeatTick(void) {
 }
 
 void BattleLoadOverlaySector(s32 loc, s32 len) {
+    MAGIC_LOADED(loc);
     SystemLoadFileBySector(loc, len, (u_long*)0x801B0000, NULL);
     BattleCdromReadChain();
 }
 
-INCLUDE_ASM("asm/us/battle/nonmatchings/battle2", func_800D08B8);
+typedef struct {
+    u32 numOffsets;
+    u32 offsets[1];
+} BattlePlayerModelOffsets;
 
-INCLUDE_ASM("asm/us/battle/nonmatchings/battle2", BattleStorePlayerAnimScriptsPtr);
+void func_800D08B8(s32 actor, s32 arg1) {
+    s32 i;
 
-INCLUDE_ASM("asm/us/battle/nonmatchings/battle2", BattleRestorePlayerAnimScriptsPtr);
+    if (arg1) {
+        for (i = 0; i < 8; i++) {
+            ((BattlePlayerModelOffsets*)D_800F8384[actor & 0xFF])->offsets[i + 46] =
+                arg1 + ((s32*)arg1)[i + 1] - (s32)D_800F8384[actor & 0xFF];
+        }
+        for (i = 0; i < 8; i++) {
+            ((BattlePlayerModelOffsets*)D_800F8384[actor & 0xFF])->offsets[i + 98] =
+                arg1 + ((s32*)arg1)[i + 9] - (s32)D_800F8384[actor & 0xFF];
+        }
+    }
+}
+
+extern u32 D_800F9984[][8];
+extern u32 D_801679BC[][8];
+
+void BattleStorePlayerAnimScriptsPtr(u8 actor) {
+    s32 i;
+
+    for (i = 0; i < 8; i++) {
+        D_800F9984[actor][i] = ((BattlePlayerModelOffsets*)D_800F8384[actor])->offsets[i + 46];
+        D_801679BC[actor][i] = ((BattlePlayerModelOffsets*)D_800F8384[actor])->offsets[i + 98];
+    }
+}
+
+void BattleRestorePlayerAnimScriptsPtr(u8 actor) {
+    s32 i;
+
+    for (i = 0; i < 8; i++) {
+        ((BattlePlayerModelOffsets*)D_800F8384[actor])->offsets[i + 46] = D_800F9984[actor][i];
+        ((BattlePlayerModelOffsets*)D_800F8384[actor])->offsets[i + 98] = D_801679BC[actor][i];
+    }
+}
 
 static void BattleNoOpTick(void) {}
 
@@ -1770,14 +3294,14 @@ static void BattleDispatchModelRunScript(u8 arg0) {
     func_800D1530();
     switch (g_BattleModels[arg0].currentActionId) {
     case CMD_ITEM:
-        D_800EF9D8[g_BattleModels[arg0].attackEffectId](g_BattleCurrentTargetMask, D_801590CC);
+        EFFECT_ENTRY(D_800EF9D8, g_BattleModels[arg0].attackEffectId)(g_BattleCurrentTargetMask, D_801590CC);
         break;
     case CMD_COIN:
         // Coin: always WPYU.BIN, via the loader's fixed D_800EEBB8[221].
         func_801B037C(g_BattleCurrentTargetMask, D_801590CC);
         break;
     case CMD_THROW:
-        D_800EFFE0[g_BattleModels[arg0].attackEffectId](g_BattleCurrentTargetMask, D_801590CC);
+        EFFECT_ENTRY(D_800EFFE0, g_BattleModels[arg0].attackEffectId)(g_BattleCurrentTargetMask, D_801590CC);
         break;
     }
 }
@@ -1793,13 +3317,13 @@ void func_800D0C80(u8 arg0) {
                 g_BattleModels[1].ready = 1;
                 g_BattleModels[2].ready = 1;
             }
-            D_800EFAF0[g_BattleModels[arg0].attackEffectId](g_BattleCurrentTargetMask, D_801590CC);
+            EFFECT_ENTRY(D_800EFAF0, g_BattleModels[arg0].attackEffectId)(g_BattleCurrentTargetMask, D_801590CC);
             return;
         }
         switch (g_BattleModels[arg0].attackEffectId) {
         case 41:
-            // BIOGA2.BIN
-            func_801B0000(g_BattleCurrentTargetMask, D_801590CC);
+            // BIOGA2.BIN. Its own name: natively func_801B0000 is the BATRES entry
+            func_801B0000_3(g_BattleCurrentTargetMask, D_801590CC);
             break;
         case 44:
             // GRAVIGA2.BIN
@@ -1818,12 +3342,12 @@ void func_800D0C80(u8 arg0) {
             func_801B0084(g_BattleCurrentTargetMask, D_801590CC);
             break;
         default:
-            D_800EFAF0[g_BattleModels[arg0].attackEffectId](g_BattleCurrentTargetMask, D_801590CC);
+            EFFECT_ENTRY(D_800EFAF0, g_BattleModels[arg0].attackEffectId)(g_BattleCurrentTargetMask, D_801590CC);
             break;
         }
         break;
     case CMD_ENEMY_SKILL:
-        D_800EFBC8[g_BattleModels[arg0].attackEffectId](g_BattleCurrentTargetMask, D_801590CC);
+        EFFECT_ENTRY(D_800EFBC8, g_BattleModels[arg0].attackEffectId)(g_BattleCurrentTargetMask, D_801590CC);
         break;
     case CMD_LIMIT:
         if (g_BattleModels[arg0].attackEffectId == 2) {
@@ -1833,7 +3357,8 @@ void func_800D0C80(u8 arg0) {
                 D_80163A98 = 1;
             }
         }
-        *(s32*)0x1F800000 = D_800EFEA0[g_BattleModels[arg0].attackEffectId](g_BattleCurrentTargetMask, D_801590CC);
+        *(s32*)0x1F800000 =
+            EFFECT_ENTRY(D_800EFEA0, g_BattleModels[arg0].attackEffectId)(g_BattleCurrentTargetMask, D_801590CC);
         switch (g_BattleModels[arg0].attackEffectId) {
         case 0x2D:
         case 0x2E:
@@ -1868,7 +3393,7 @@ void func_800D0C80(u8 arg0) {
         func_800D08B8(arg0, *(s32*)0x1F800000);
         break;
     case CMD_ENEMY_ATTACK:
-        D_800EFC28[g_BattleModels[arg0].attackEffectId](g_BattleCurrentTargetMask, D_801590CC);
+        EFFECT_ENTRY(D_800EFC28, g_BattleModels[arg0].attackEffectId)(g_BattleCurrentTargetMask, D_801590CC);
         break;
     case CMD_SUMMON:
         func_800C64AC();
@@ -1942,7 +3467,13 @@ static void BattleDispatchModelLoadImage(u8 arg0) {
     }
 }
 
+// A delay: 1024 `nop`s and a return. Hand-written, no C gives the nops; the native
+// build gets the empty equivalent.
+#ifndef NON_MATCHINGS
 INCLUDE_ASM("asm/us/battle/nonmatchings/battle2", func_800D1530);
+#else
+void func_800D1530(void) {}
+#endif
 
 void BattleEnqueueLoadImage(RECT* rect, u_long* ptr) {
     D_800F01DC->method = QUEUE_LOAD_IMAGE;
@@ -1951,7 +3482,7 @@ void BattleEnqueueLoadImage(RECT* rect, u_long* ptr) {
     D_800F01DC++;
 }
 
-static void BattleEnqueueStoreImage(RECT* rect, u_long* ptr) {
+void BattleEnqueueStoreImage(RECT* rect, u_long* ptr) {
     D_800F01DC->method = QUEUE_STORE_IMAGE;
     D_800F01DC->rect = rect;
     D_800F01DC->ptr = ptr;
@@ -2036,19 +3567,463 @@ void BattleSetLoadTimToVram(u_long* addr, s16 imgXY, s16 clutX, s16 clutY) {
     BattleSetLoadTextureToVram(addr, imgXY);
 }
 
+// Handwritten assembly: sub/add/addi, the saved registers stored below $sp
+// with no frame, GTE register moves in a fixed order, and clip tests that take
+// the screen points in $t0-$t3 and come back through $at for a polygon that is
+// off screen. It builds the GPU packets of one model into the ordering table
+// and returns the next free packet. A model is a vertex block and four runs of
+// polygons: textured triangles, textured quads, Gouraud triangles, Gouraud
+// quads. Each run is a count and then its entries.
+// The C body is for the native build. It writes the same packet words. The
+// GTE commands that this file's macro header lacks go through the library:
+// RotTransPers3 for rtpt and the flag, AverageZ4 for avsz4, DpqColor for dpcs.
+// The original reads the vertex offsets of the next entry one entry early.
+#ifndef NON_MATCHINGS
 INCLUDE_ASM("asm/us/battle/nonmatchings/battle2", func_800D29D4);
+#else
+// The four kinds of polygon entry. A vertex field is a byte offset into the
+// vertex block, which holds one SVECTOR for each vertex.
+typedef struct {
+    /* 0x0 */ s16 vertex[3];
+    /* 0x6 */ s16 attr; // low byte: grey level under MODEL_DEPTH_CUE; high byte: tpage bits or command bits
+    /* 0x8 */ u32 uv0Clut;
+    /* 0xC */ u16 uv1;
+    /* 0xE */ u16 uv2;
+} ModelTexTri; // size:0x10
 
+typedef struct {
+    /* 0x00 */ s16 vertex[4];
+    /* 0x08 */ u32 uv0Clut;
+    /* 0x0C */ u16 uv1;
+    /* 0x0E */ u16 uv2;
+    /* 0x10 */ u16 uv3;
+    /* 0x12 */ s16 attr; // as in ModelTexTri
+} ModelTexQuad;          // size:0x14
+
+typedef struct {
+    /* 0x00 */ s16 vertex[3];
+    /* 0x06 */ s16 unk6;
+    /* 0x08 */ u32 color[3]; // color[0] holds the GPU command byte
+} ModelColorTri;             // size:0x14
+
+typedef struct {
+    /* 0x00 */ s16 vertex[4];
+    /* 0x08 */ u32 color[4]; // color[0] holds the GPU command byte
+} ModelColorQuad;            // size:0x18
+
+// The word at 0x800D3544 sits behind BattleModelUpdateBoneHeight in the text.
+extern u16 D_800D3544; // triangles read, a quad counts as two
+extern u16 D_800D3546; // triangles drawn
+
+s32 func_800D32B4(s32 xy0, s32 xy1, s32 xy2);
+s32 func_800D3354(s32 xy0, s32 xy1, s32 xy2, s32 xy3);
+void BattleModelFlipR11R21R31(void);
+void BattleModelFlipR12R22R32(void);
+void BattleModelFlipR13R23R33(void);
+
+#define MODEL_VERTEX(offset) ((SVECTOR*)(vertices + (offset)))
+
+// The winding test on the result of nclip. Each mirror reverses the winding,
+// so flipped is -1 after an odd number of mirrors. A triangle of no area is
+// hidden; a quad whose first three points have no area is drawn.
+static s32 ModelRenderIsBackFace(s32 flags, s32 flipped, s32 hideFlat) {
+    s32 opz;
+
+    if (flags & MODEL_NO_CULL) {
+        return 0;
+    }
+    gte_stopz(&opz);
+    if (opz == 0) {
+        return hideFlat;
+    }
+    return (opz ^ flipped) < 0;
+}
+
+// The colour word of a textured polygon. It also writes the tpage halfword.
+static u32 ModelRenderTexturedColor(s32 flags, u32 color, s32 attr, u32 code, u32 tpage, u_short* tpageOut) {
+    u32 commandBits = 0;
+    u32 word;
+    u32 grey;
+
+    if (flags & MODEL_PRIM_TPAGE) {
+        *tpageOut = (((u32)attr >> 8) & 0x19F) + tpage;
+    } else {
+        *tpageOut = tpage;
+        if (flags & MODEL_PRIM_PACKET_BITS) {
+            commandBits = ((u32)attr & 0xFF00) << 16;
+        }
+    }
+    if (!(flags & MODEL_DEPTH_CUE)) {
+        return code | color | commandBits;
+    }
+    grey = attr & 0xFF;
+    word = (color & 0xFF000000) | code | grey | (grey << 8) | (grey << 16);
+    if (!(flags & MODEL_NO_DEPTH_CUE) && (color & 0xFFFF)) {
+        DpqColor((CVECTOR*)&word, color & 0xFFFF, (CVECTOR*)&word);
+        // The triangle run ORs the high half of color back in. The quad run
+        // takes that half from uvOffset, which has none. The command byte
+        // comes through dpcs, so the word is the same.
+        word |= color & 0xFFFF0000;
+    }
+    return word | commandBits;
+}
+
+void* func_800D29D4(ModelRenderDesc* desc, u_long** ot, int otLen, void* prim) {
+    OT_TYPE* table = (OT_TYPE*)ot;
+    s32 flags = desc->flags;
+    u32 uvOffset = desc->uvOffset;
+    u32 color = (u16)desc->color;
+    u32 tpage = (u16)desc->tpage;
+    u32 clut = (u32)(u16)desc->clut << 16;
+    s32 shift = 14 - otLen;
+    u8* vertices = (u8*)(desc->model + 1);
+    u8* entry = vertices + desc->model[0];
+    u16 numRead = D_800D3544;
+    u16 numDrawn = D_800D3546;
+    s32 flipped = 0;
+    s32 sxy[4];
+    s32 sz[4];
+    s32 depthCue;
+    s32 flag;
+    s32 otz;
+    s32 count;
+    s32 i;
+
+    if (!(flags & MODEL_DEPTH_CUE)) {
+        color |= (color << 8) | (color << 16);
+    }
+    color |= (flags & MODEL_SEMI_TRANS) << 22;
+    if (flags & MODEL_MIRROR_X) {
+        BattleModelFlipR11R21R31();
+        flipped = ~flipped;
+    }
+    if (flags & MODEL_MIRROR_Y) {
+        BattleModelFlipR12R22R32();
+        flipped = ~flipped;
+    }
+    if (flags & MODEL_MIRROR_Z) {
+        BattleModelFlipR13R23R33();
+        flipped = ~flipped;
+    }
+    if (!(flags & MODEL_PRIM_TPAGE)) {
+        tpage += ((s16*)entry)[1] & 0x19F;
+    }
+
+    // Textured triangles
+    count = ((s16*)entry)[0];
+    entry += 4;
+    numRead += count;
+    for (i = 0; i < count; i++) {
+        ModelTexTri* tri = (ModelTexTri*)entry;
+        POLY_FT3* poly = prim;
+
+        entry += sizeof(ModelTexTri);
+        RotTransPers3(MODEL_VERTEX(tri->vertex[0]), MODEL_VERTEX(tri->vertex[1]), MODEL_VERTEX(tri->vertex[2]), &sxy[0],
+                      &sxy[1], &sxy[2], &depthCue, &flag);
+        gte_nclip();
+        if ((flag & 0x60000) || ModelRenderIsBackFace(flags, flipped, 1)) {
+            continue;
+        }
+        if (func_800D32B4(sxy[0], sxy[1], sxy[2])) {
+            continue;
+        }
+        *(u32*)&poly->x0 = sxy[0];
+        *(u32*)&poly->x1 = sxy[1];
+        *(u32*)&poly->x2 = sxy[2];
+        gte_avsz3();
+        gte_stotz(&otz);
+        setlen(poly, 7);
+        addPrim(&table[otz >> shift], poly);
+        *(u32*)&poly->u0 = tri->uv0Clut + clut + uvOffset;
+        *(u16*)&poly->u1 = tri->uv1 + uvOffset;
+        *(u16*)&poly->u2 = tri->uv2 + uvOffset;
+        *(u32*)&poly->r0 = ModelRenderTexturedColor(flags, color, tri->attr, 0x24000000, tpage, &poly->tpage);
+        prim = poly + 1;
+        numDrawn++;
+    }
+
+    // Textured quads
+    count = *(s32*)entry;
+    entry += 4;
+    numRead += count * 2;
+    for (i = 0; i < count; i++) {
+        ModelTexQuad* quad = (ModelTexQuad*)entry;
+        POLY_FT4* poly = prim;
+
+        entry += sizeof(ModelTexQuad);
+        RotTransPers3(MODEL_VERTEX(quad->vertex[0]), MODEL_VERTEX(quad->vertex[1]), MODEL_VERTEX(quad->vertex[2]),
+                      &sxy[0], &sxy[1], &sxy[2], &depthCue, &flag);
+        gte_nclip();
+        if ((flag & 0x60000) || ModelRenderIsBackFace(flags, flipped, 0)) {
+            continue;
+        }
+        gte_stsz3(&sz[0], &sz[1], &sz[2]);
+        gte_ldv0(MODEL_VERTEX(quad->vertex[3]));
+        gte_rtps();
+        gte_stsxy(&sxy[3]);
+        gte_stsz(&sz[3]);
+        if (func_800D3354(sxy[0], sxy[1], sxy[2], sxy[3])) {
+            continue;
+        }
+        *(u32*)&poly->x0 = sxy[0];
+        *(u32*)&poly->x1 = sxy[1];
+        *(u32*)&poly->x2 = sxy[2];
+        *(u32*)&poly->x3 = sxy[3];
+        otz = AverageZ4(sz[0], sz[1], sz[2], sz[3]);
+        setlen(poly, 9);
+        addPrim(&table[otz >> shift], poly);
+        *(u32*)&poly->u0 = quad->uv0Clut + clut + uvOffset;
+        *(u16*)&poly->u1 = quad->uv1 + uvOffset;
+        *(u16*)&poly->u2 = quad->uv2 + uvOffset;
+        *(u16*)&poly->u3 = quad->uv3 + uvOffset;
+        *(u32*)&poly->r0 = ModelRenderTexturedColor(flags, color, quad->attr, 0x2C000000, tpage, &poly->tpage);
+        prim = poly + 1;
+        numDrawn += 2;
+    }
+
+    // Gouraud triangles. A low half of color that is not zero is a depth cue
+    // amount here, with or without MODEL_DEPTH_CUE.
+    count = ((s16*)entry)[0];
+    entry += 4;
+    numRead += count;
+    for (i = 0; i < count; i++) {
+        ModelColorTri* tri = (ModelColorTri*)entry;
+        POLY_G3* poly = prim;
+
+        entry += sizeof(ModelColorTri);
+        RotTransPers3(MODEL_VERTEX(tri->vertex[0]), MODEL_VERTEX(tri->vertex[1]), MODEL_VERTEX(tri->vertex[2]), &sxy[0],
+                      &sxy[1], &sxy[2], &depthCue, &flag);
+        gte_nclip();
+        if ((flag & 0x60000) || ModelRenderIsBackFace(flags, flipped, 1)) {
+            continue;
+        }
+        if (func_800D32B4(sxy[0], sxy[1], sxy[2])) {
+            continue;
+        }
+        *(u32*)&poly->x0 = sxy[0];
+        *(u32*)&poly->x1 = sxy[1];
+        *(u32*)&poly->x2 = sxy[2];
+        gte_avsz3();
+        gte_stotz(&otz);
+        setlen(poly, 6);
+        addPrim(&table[otz >> shift], poly);
+        if (color & 0xFFFF) {
+            // dpct takes the oldest colour first, so the three go in reversed.
+            gte_ldrgb3(&tri->color[2], &tri->color[1], &tri->color[0]);
+            gte_lddp(color & 0xFFFF);
+            gte_dpct();
+            gte_strgb3(&poly->r2, &poly->r1, &poly->r0);
+            *(u32*)&poly->r0 |= color & 0xFFFF0000;
+        } else {
+            *(u32*)&poly->r0 = tri->color[0] | color;
+            *(u32*)&poly->r1 = tri->color[1];
+            *(u32*)&poly->r2 = tri->color[2];
+        }
+        prim = poly + 1;
+        numDrawn++;
+    }
+
+    // Gouraud quads
+    count = *(s32*)entry;
+    entry += 4;
+    numRead += count * 2;
+    for (i = 0; i < count; i++) {
+        ModelColorQuad* quad = (ModelColorQuad*)entry;
+        POLY_G4* poly = prim;
+
+        entry += sizeof(ModelColorQuad);
+        RotTransPers3(MODEL_VERTEX(quad->vertex[0]), MODEL_VERTEX(quad->vertex[1]), MODEL_VERTEX(quad->vertex[2]),
+                      &sxy[0], &sxy[1], &sxy[2], &depthCue, &flag);
+        gte_nclip();
+        if ((flag & 0x60000) || ModelRenderIsBackFace(flags, flipped, 0)) {
+            continue;
+        }
+        gte_stsz3(&sz[0], &sz[1], &sz[2]);
+        gte_ldv0(MODEL_VERTEX(quad->vertex[3]));
+        gte_rtps();
+        gte_stsxy(&sxy[3]);
+        gte_stsz(&sz[3]);
+        if (func_800D3354(sxy[0], sxy[1], sxy[2], sxy[3])) {
+            continue;
+        }
+        *(u32*)&poly->x0 = sxy[0];
+        *(u32*)&poly->x1 = sxy[1];
+        *(u32*)&poly->x2 = sxy[2];
+        *(u32*)&poly->x3 = sxy[3];
+        otz = AverageZ4(sz[0], sz[1], sz[2], sz[3]);
+        setlen(poly, 8);
+        addPrim(&table[otz >> shift], poly);
+        if (color & 0xFFFF) {
+            gte_ldrgb3(&quad->color[2], &quad->color[1], &quad->color[0]);
+            gte_lddp(color & 0xFFFF);
+            gte_dpct();
+            gte_strgb3(&poly->r2, &poly->r1, &poly->r0);
+            *(u32*)&poly->r0 |= color & 0xFFFF0000;
+            DpqColor((CVECTOR*)&quad->color[3], color & 0xFFFF, (CVECTOR*)&poly->r3);
+        } else {
+            *(u32*)&poly->r0 = quad->color[0] | color;
+            *(u32*)&poly->r1 = quad->color[1];
+            *(u32*)&poly->r2 = quad->color[2];
+            *(u32*)&poly->r3 = quad->color[3];
+        }
+        prim = poly + 1;
+        numDrawn += 2;
+    }
+
+    D_800D3544 = numRead;
+    D_800D3546 = numDrawn;
+    return prim;
+}
+#undef MODEL_VERTEX
+#endif
+
+// Handwritten assembly: a clip test for three points. The packed screen
+// points come in $t0-$t2, x in the low half and y in the high half. It leaves
+// through `jr $at` when all three points are off the same side of the 320 by
+// 166 view, and through `jr $ra` otherwise.
+// The C body is for the native build. It takes the points as arguments and
+// returns 1 where the original leaves through $at.
+#ifndef NON_MATCHINGS
 INCLUDE_ASM("asm/us/battle/nonmatchings/battle2", func_800D32B4);
+#else
+s32 func_800D32B4(s32 xy0, s32 xy1, s32 xy2) {
+    s16 x0 = xy0;
+    s16 x1 = xy1;
+    s16 x2 = xy2;
+    s32 y0 = xy0 >> 16;
+    s32 y1 = xy1 >> 16;
+    s32 y2 = xy2 >> 16;
 
+    if (x0 < 0 && x1 < 0 && x2 < 0) {
+        return 1;
+    }
+    if (x0 >= 320 && x1 >= 320 && x2 >= 320) {
+        return 1;
+    }
+    if (y0 < 0 && y1 < 0 && y2 < 0) {
+        return 1;
+    }
+    if (y0 >= 166 && y1 >= 166 && y2 >= 166) {
+        return 1;
+    }
+    return 0;
+}
+#endif
+
+// Handwritten assembly: the clip test of func_800D32B4 for four points. The
+// packed screen points come in $t0-$t3, x in the low half and y in the high
+// half. It leaves through `jr $at` when all four points are off the same side
+// of the 320 by 166 view, and through `jr $ra` otherwise.
+// The C body is for the native build. It takes the points as arguments and
+// returns 1 where the original leaves through $at.
+#ifndef NON_MATCHINGS
 INCLUDE_ASM("asm/us/battle/nonmatchings/battle2", func_800D3354);
+#else
+s32 func_800D3354(s32 xy0, s32 xy1, s32 xy2, s32 xy3) {
+    s16 x0 = xy0;
+    s16 x1 = xy1;
+    s16 x2 = xy2;
+    s16 x3 = xy3;
+    s32 y0 = xy0 >> 16;
+    s32 y1 = xy1 >> 16;
+    s32 y2 = xy2 >> 16;
+    s32 y3 = xy3 >> 16;
 
-INCLUDE_ASM("asm/us/battle/nonmatchings/battle2", BattleModelFlipR11R21R31);
+    if (x0 < 0 && x1 < 0 && x2 < 0 && x3 < 0) {
+        return 1;
+    }
+    if (x0 >= 320 && x1 >= 320 && x2 >= 320 && x3 >= 320) {
+        return 1;
+    }
+    if (y0 < 0 && y1 < 0 && y2 < 0 && y3 < 0) {
+        return 1;
+    }
+    if (y0 >= 166 && y1 >= 166 && y2 >= 166 && y3 >= 166) {
+        return 1;
+    }
+    return 0;
+}
+#endif
 
+// These GTE rotation-matrix helpers negate one column in place, 16 bits at a time.
+// BattleModelFlipR12R22R32 and BattleModelFlipR13R23R33 use handwritten add/addi
+// instructions. Their native C bodies read and write the whole matrix.
+void BattleModelFlipR11R21R31(void) {
+    u32 first;
+    u32 second;
+    u32 third;
+    u32 low;
+
+    gte_readR11R12(first);
+    low = first & 0xFFFF;
+    if (low) {
+        first = (first ^ 0xFFFF) + 1;
+        gte_ldR11R12(first);
+    }
+    gte_readR13R21(second);
+    second ^= 0xFFFF0000;
+    second += 0x10000;
+    gte_ldR13R21(second);
+    gte_readR31R32(third);
+    low = third & 0xFFFF;
+    if (low) {
+        third = (third ^ 0xFFFF) + 1;
+        gte_ldR31R32(third);
+    }
+}
+
+#ifndef NON_MATCHINGS
 INCLUDE_ASM("asm/us/battle/nonmatchings/battle2", BattleModelFlipR12R22R32);
+#else
+void BattleModelFlipR12R22R32(void) {
+    MATRIX m;
 
+    ReadRotMatrix(&m);
+    m.m[0][1] = -m.m[0][1];
+    m.m[1][1] = -m.m[1][1];
+    m.m[2][1] = -m.m[2][1];
+    SetRotMatrix(&m);
+}
+#endif
+
+#ifndef NON_MATCHINGS
 INCLUDE_ASM("asm/us/battle/nonmatchings/battle2", BattleModelFlipR13R23R33);
+#else
+void BattleModelFlipR13R23R33(void) {
+    MATRIX m;
 
-INCLUDE_ASM("asm/us/battle/nonmatchings/battle2", BattleModelUpdateBoneHeight);
+    ReadRotMatrix(&m);
+    m.m[0][2] = -m.m[0][2];
+    m.m[1][2] = -m.m[1][2];
+    m.m[2][2] = -m.m[2][2];
+    SetRotMatrix(&m);
+}
+#endif
+
+typedef struct {
+    s32 boneOffset;
+    u8 data[1];
+} ModelBones;
+
+typedef struct {
+    s16 unk0;
+    s16 height;
+} Bone;
+
+s32 BattleModelUpdateBoneHeight(ModelBones* m, s32 delta) {
+    u8* base = m->data;
+    Bone* bone = (Bone*)(base + m->boneOffset);
+    s32 sum = delta + bone->height;
+
+    *(volatile s16*)&bone->height = sum;
+    return sum;
+}
+
+// These counters occupy the word after the function in the original text.
+#ifdef USE_INCLUDE_ASM
+u16 D_800D3544 __attribute__((section(".text"))) = 0;
+u16 D_800D3546 __attribute__((section(".text"))) = 0;
+#endif
 
 s32 BattleModelAnimReadDynamicFrameOffsBits(u8* arg0, s32* arg1) {
     s32 pos;
@@ -2093,9 +4068,69 @@ static s32 BattleModelAnimReadBitStream(u8* arg0, s32* arg1, s32 arg2) {
     return bits;
 }
 
-INCLUDE_ASM("asm/us/battle/nonmatchings/battle2", BattleModelAnimReadEncryptedRotBits);
+// Reads one rotation delta from the animation bit stream: a flag bit, a 3-bit
+// length code, then the value. The result is scaled by 1 << shift.
+s16 BattleModelAnimReadEncryptedRotBits(u8* arg0, s32* arg1, s32 shift) {
+    s32 n;
+    s32 val;
 
-INCLUDE_ASM("asm/us/battle/nonmatchings/battle2", BattleModelReadAnimStream);
+    if (!BattleModelAnimReadBitStream(arg0, arg1, 1)) {
+        return 0;
+    }
+    n = BattleModelAnimReadBitStream(arg0, arg1, 3) & 7;
+    switch (n) {
+    case 0:
+        return -1 << shift;
+    case 1:
+    case 2:
+    case 3:
+    case 4:
+    case 5:
+    case 6:
+        val = BattleModelAnimReadBitStream(arg0, arg1, n);
+        if (val >= 0) {
+            val += 1 << (n - 1);
+        } else {
+            val -= 1 << (n - 1);
+        }
+        return val << shift;
+    case 7:
+        return BattleModelAnimReadBitStream(arg0, arg1, 12 - shift) << shift;
+    }
+}
+
+// Reads one frame of a packed animation into the bones: the first frame holds
+// absolute values, each later frame holds deltas. Returns the new bit
+// position, or 0 past the end of the stream.
+s32 BattleModelReadAnimStream(BattleModelSub* arg0, s32 arg1, s16 nItems, u8* arg3) {
+    s32 i;
+    u16 size;
+    s32 shift;
+
+    size = *(u16*)(arg3 + 2);
+    shift = arg3[4];
+    arg3 += 5;
+    if (arg1 == 0) {
+        arg0->trans.vx = BattleModelAnimReadBitStream(arg3, &arg1, 16);
+        arg0->trans.vy = BattleModelAnimReadBitStream(arg3, &arg1, 16);
+        arg0->trans.vz = BattleModelAnimReadBitStream(arg3, &arg1, 16);
+        for (i = 0; i < nItems; i++) {
+            arg0[i].rot.vx = BattleModelAnimReadBitStream(arg3, &arg1, 12 - shift) << shift;
+            arg0[i].rot.vy = BattleModelAnimReadBitStream(arg3, &arg1, 12 - shift) << shift;
+            arg0[i].rot.vz = BattleModelAnimReadBitStream(arg3, &arg1, 12 - shift) << shift;
+        }
+    } else {
+        arg0->trans.vx += BattleModelAnimReadDynamicFrameOffsBits(arg3, &arg1);
+        arg0->trans.vy += BattleModelAnimReadDynamicFrameOffsBits(arg3, &arg1);
+        arg0->trans.vz += BattleModelAnimReadDynamicFrameOffsBits(arg3, &arg1);
+        for (i = 0; i < nItems; i++) {
+            arg0[i].rot.vx += BattleModelAnimReadEncryptedRotBits(arg3, &arg1, shift);
+            arg0[i].rot.vy += BattleModelAnimReadEncryptedRotBits(arg3, &arg1, shift);
+            arg0[i].rot.vz += BattleModelAnimReadEncryptedRotBits(arg3, &arg1, shift);
+        }
+    }
+    return ((u16)((arg1 + 7) / 8) < size) ? arg1 : 0;
+}
 
 void BattleGetPartPosition(s32 actor, s32 bone, SVECTOR* pos) {
     MATRIX inverse;
@@ -2110,7 +4145,7 @@ void BattleGetPartPosition(s32 actor, s32 bone, SVECTOR* pos) {
 // Take the low 16 bits of each of m's translation components relative to the
 // camera g_BattleWorldView, then rotate that offset by the camera's transposed
 // orientation into pos.
-static void BattleGetMatrixPosition(MATRIX* m, SVECTOR* pos) {
+void BattleGetMatrixPosition(MATRIX* m, SVECTOR* pos) {
     MATRIX inverse;
 
     pos->vx = m->t[0] - g_BattleWorldView.m.t[0];
@@ -2188,7 +4223,7 @@ static void BattleEffectDustClouds(void) {
     }
 }
 
-static void BattleSpawnPartFlickerEffect(s32 arg0) {
+void BattleSpawnPartFlickerEffect(s32 arg0) {
     Unk801621F0* temp_v0;
 
     temp_v0 = &g_BattleDetachedSlots[BattleDetachedRegister(BattleEffectDustClouds)].raw;
@@ -2226,9 +4261,18 @@ static void BattleDelayedRotatedSpawnTick(void) {
     }
 }
 
-INCLUDE_ASM("asm/us/battle/nonmatchings/battle2", func_800D415C);
+void func_800D415C(s32 actor, SVECTOR* pos, s32 delay, s32 arg3, u16 arg4) {
+    Unk801621F0* dst;
 
-static void BattleComputeRelativeMatrix(MATRIX* arg0, MATRIX* arg1, MATRIX* arg2) {
+    dst = &g_BattleDetachedSlots[BattleDetachedRegister(BattleDelayedRotatedSpawnTick)].raw;
+    dst->unk10.unk.unk2 = actor;
+    *(SVECTOR*)&dst->D_801621F4 = *pos;
+    dst->unkC = delay;
+    dst->unkE = arg3;
+    dst->unk10.unk.unk0 = arg4;
+}
+
+void BattleComputeRelativeMatrix(MATRIX* arg0, MATRIX* arg1, MATRIX* arg2) {
     arg2->t[0] = arg1->t[0] - arg0->t[0];
     arg2->t[1] = arg1->t[1] - arg0->t[1];
     arg2->t[2] = arg1->t[2] - arg0->t[2];
@@ -2272,7 +4316,7 @@ MATRIX* BattleSetBillboardMatrix(SVECTOR* pos, s32 scale, s32 depthBias) {
     return &g_BattleBillboardMatrix;
 }
 
-static void BattleAddDrawModePrim(u_long* ot, u16 tpage) {
+void BattleAddDrawModePrim(u_long* ot, u16 tpage) {
     DR_MODE* dr_mode;
 
     dr_mode = D_80163C74;
@@ -2436,7 +4480,7 @@ void BattleKeyframeEffectTick(void) {
     }
 }
 
-static void BattleSpawnFloatingIconAt(void* arg0, s32 arg1, s32 arg2);
+void BattleSpawnFloatingIconAt(void* arg0, s32 arg1, s32 arg2);
 void func_800D4C08(SVECTOR* pos, s32 scriptAndFlags, s32 scale, s32 depthBias) {
     BattleKeyframeEffectSlot* slot;
 
@@ -2448,18 +4492,135 @@ void func_800D4C08(SVECTOR* pos, s32 scriptAndFlags, s32 scale, s32 depthBias) {
     slot->depthBias = depthBias;
 }
 
-static void BattleSpawnFloatingIconAtPart(s32 actor, s32 arg1, s32 arg2) {
+void BattleSpawnFloatingIconAtPart(s32 actor, s32 arg1, s32 arg2) {
     SVECTOR pos;
 
     BattleGetPartPosition(actor, g_BattleModels[actor].boneIndices[0], &pos);
     func_800D4C08(&pos, arg1, arg2, -g_BattleModels[actor].collisionRadius);
 }
 
-static void BattleSpawnFloatingIcon(s32 actor, s32 arg1) { BattleSpawnFloatingIconAtPart(actor, arg1, 0x1000); }
+void BattleSpawnFloatingIcon(s32 actor, s32 arg1) { BattleSpawnFloatingIconAtPart(actor, arg1, 0x1000); }
 
-static void BattleSpawnFloatingIconAt(void* arg0, s32 arg1, s32 arg2) { func_800D4C08(arg0, arg1, 0x1000, arg2); }
+void BattleSpawnFloatingIconAt(void* arg0, s32 arg1, s32 arg2) { func_800D4C08(arg0, arg1, 0x1000, arg2); }
 
+// Handwritten assembly (`add`/`addi`/`sub`, $t7-$t9 as locals, `bgez $zero`,
+// GTE register moves by hand): no C matches it. It builds one POLY_FT4 per
+// sprite part of a frame with rtpt/rtps and links it into the ordering table.
+// The C body is for the native build. Every quad of the frame goes to the one
+// table entry at the depth of the matrix translation, as in the original.
+#ifndef NON_MATCHINGS
 INCLUDE_ASM("asm/us/battle/nonmatchings/battle2", func_800D4D90);
+#else
+void* func_800D4D90(SpriteRenderDesc* desc, u_long** ot, int otLen, void* prim) {
+    POLY_FT4* poly = prim;
+    SpriteFrame* frame;
+    SpriteQuad* quad;
+    u_long** entry;
+    SVECTOR corners[4];
+    MATRIX m;
+    u32 sxy[3];
+    u32 frameIndex;
+    u16 clutBias;
+    u32 uv;
+    u32 uvEnd;
+    u8 u0, v0, u1, v1, tmp;
+    s16 x0, y0, x1, y1;
+    s32 z;
+    s32 i;
+
+    frameIndex = desc->frameIndex;
+    clutBias = 0;
+    if (frameIndex & 0x8000) {
+        frameIndex &= 0x7FFF;
+        clutBias = desc->clutBias;
+    }
+    frame = desc->frames->frames;
+    for (i = 0; i < frameIndex; i++) {
+        frame = (SpriteFrame*)&frame->quads[frame->quadCount];
+    }
+    if (frame->quadCount <= 0) {
+        return prim;
+    }
+    ReadRotMatrix(&m);
+    z = m.t[2];
+    if (z <= 0) {
+        return prim;
+    }
+    entry = OT_ENTRY(ot, z >> (16 - otLen));
+    quad = frame->quads;
+    for (i = 0; i < frame->quadCount; i++) {
+        // The original masks each packed corner with 0xFFF8FFF8, so a carry
+        // out of x never reaches y: the two halves are separate 16-bit values.
+        x0 = quad->x << 3;
+        y0 = quad->y << 3;
+        x1 = x0 + (quad->w << 3);
+        y1 = y0 + (quad->h << 3);
+        setVector(&corners[0], x0, y0, 0);
+        setVector(&corners[1], x1, y0, 0);
+        setVector(&corners[2], x0, y1, 0);
+        setVector(&corners[3], x1, y1, 0);
+        gte_ldv3(&corners[0], &corners[1], &corners[2]);
+        gte_rtpt();
+        setlen(poly, 9);
+        addPrim(entry, poly);
+        gte_stsxy3(&sxy[0], &sxy[1], &sxy[2]);
+        poly->x0 = sxy[0];
+        poly->y0 = sxy[0] >> 16;
+        poly->x1 = sxy[1];
+        poly->y1 = sxy[1] >> 16;
+        poly->x2 = sxy[2];
+        poly->y2 = sxy[2] >> 16;
+        gte_ldv0(&corners[3]);
+        gte_rtps();
+        gte_stsxy(&sxy[0]);
+        poly->x3 = sxy[0];
+        poly->y3 = sxy[0] >> 16;
+
+        // u and v are added as one packed word, u in the low half.
+        uv = quad->u | (quad->v << 16);
+        if (quad->flags & 0x200) {
+            uvEnd = uv + (quad->uw | (quad->vh << 16));
+        } else {
+            uvEnd = uv + (quad->w | (quad->h << 16));
+        }
+        u0 = uv;
+        v0 = uv >> 16;
+        u1 = uvEnd;
+        v1 = uvEnd >> 16;
+        if (quad->flags & 1) {
+            tmp = u0;
+            u0 = u1 - 1;
+            u1 = tmp;
+        }
+        if (quad->flags & 2) {
+            tmp = v0;
+            v0 = v1 - 1;
+            v1 = tmp;
+        }
+        poly->u0 = u0;
+        poly->v0 = v0;
+        poly->u1 = u1;
+        poly->v1 = v0;
+        poly->u2 = u0;
+        poly->v2 = v1;
+        poly->u3 = u1;
+        poly->v3 = v1;
+
+        poly->r0 = desc->color.r;
+        poly->g0 = desc->color.g;
+        poly->b0 = desc->color.b;
+        poly->code = desc->color.cd;
+        if (quad->flags & 0x100) {
+            poly->code |= 2;
+        }
+        poly->tpage = quad->tpage;
+        poly->clut = quad->clut + clutBias;
+        quad++;
+        poly++;
+    }
+    return poly;
+}
+#endif
 
 extern s32 D_800F10D8;
 extern s32 D_800F4CEC[16];
@@ -2517,7 +4678,7 @@ void BattleFixedPointRampTick(void) {
 
 // Reset the fixed-point ramp: zero the accumulator (0x04) and seed the
 // countdown (0x0C) so it lasts arg0 ticks.
-static void BattleFixedPointRampInit(s32 arg0) {
+void BattleFixedPointRampInit(s32 arg0) {
     if (D_800F10E0 == NULL) {
         D_800F10E0 = &g_BattleEffectSlots[BattleEffectRegister(BattleFixedPointRampTick)].raw;
     }
@@ -2615,7 +4776,7 @@ void MagicAnimationRegister(s32 targetMask, s32 callbackArg, s32 frameStep, void
     temp_v0->Callback = func;
 }
 
-static s32 BattleCountSetBits(s32 arg0) {
+s32 BattleCountSetBits(s32 arg0) {
     s32 count;
     s32 i;
 
@@ -2740,8 +4901,28 @@ void func_800D5774(u32 targetIndex) {
     *ptr = targetIndex;
 }
 
-void func_800D57C0();
-INCLUDE_ASM("asm/us/battle/nonmatchings/battle2", func_800D57C0);
+// Every D_8016297E frames from frame D_8016297C on, queues a type 4 popup for
+// the lowest actor still set in the D_80162980 mask, and frees the slot when
+// the mask is empty.
+void func_800D57C0(void) {
+    Unk80162978* slot = &g_BattleEffectSlots[g_BattleEffectCursor].raw;
+    s16* ptr;
+
+    if (D_80062D98 == 0) {
+        if (slot->D_8016297A >= slot->D_8016297C && (slot->D_8016297A - slot->D_8016297C) % slot->D_8016297E == 0) {
+            while (!((slot->D_80162980 >> slot->D_80162978) & 1)) {
+                slot->D_80162978++;
+            }
+            ptr = BattleEventQueuePush(4);
+            *ptr = slot->D_80162978;
+            slot->D_80162980 &= ~(1 << slot->D_80162978);
+            if (slot->D_80162980 == 0) {
+                slot->D_80162978 = -1;
+            }
+        }
+        slot->D_8016297A++;
+    }
+}
 
 static void BattleSpawnActorRampEffect(s32 arg0, s16 arg1, s16 arg2) {
     Unk80162978* temp_v0 = &g_BattleEffectSlots[BattleEffectRegister(func_800D57C0)].raw;
@@ -2751,8 +4932,33 @@ static void BattleSpawnActorRampEffect(s32 arg0, s16 arg1, s16 arg2) {
     temp_v0->D_8016297C = arg1;
 }
 
-void func_800D5938();
-INCLUDE_ASM("asm/us/battle/nonmatchings/battle2", func_800D5938);
+extern u8 D_801517F0[0x4E];
+
+// Every D_8016297E frames from frame D_8016297C on, queues a type 10 popup for
+// the next entry of D_801517F0, and frees the slot at the 0xFF terminator.
+void func_800D5938(void) {
+    Unk80162978* slot = &g_BattleEffectSlots[g_BattleEffectCursor].raw;
+    s16* ptr;
+    s32 target;
+
+    if (D_80062D98 == 0) {
+        if (slot->D_8016297A >= slot->D_8016297C && (slot->D_8016297A - slot->D_8016297C) % slot->D_8016297E == 0) {
+            target = D_801517F0[slot->D_80162978];
+            if (target != 0xFF) {
+                ptr = BattleEventQueuePush(10);
+                ptr[0] = target;
+                ptr[8] = slot->D_80162978;
+                slot->D_80162978++;
+                if (D_801517F0[slot->D_80162978] == 0xFF) {
+                    slot->D_80162978 = -1;
+                }
+            } else {
+                slot->D_80162978 = -1;
+            }
+        }
+        slot->D_8016297A++;
+    }
+}
 
 static void BattleSpawnGlobalRampEffect(s16 arg0, s16 arg1) {
     Unk80162978* temp_v0;
@@ -2770,9 +4976,156 @@ static s32 BattleDivideColorChannels(s32 arg0, s32 arg1) {
            (((arg0 & 0xFF) / arg1) & 0xFF);
 }
 
-INCLUDE_ASM("asm/us/battle/nonmatchings/battle2", func_800D5B6C);
+// Slot of func_800D5B6C: one segment of a ribbon.
+typedef struct BattleRibbonSlot {
+    /* 0x00 */ s16 unk0;
+    /* 0x02 */ s16 unk2;
+    /* 0x04 */ SVECTOR head;
+    /* 0x0C */ SVECTOR tail;
+    /* 0x14 */ s32 color;
+    /* 0x18 */ s32 fadeStep;
+    /* 0x1C */ struct BattleRibbonSlot* next;
+} BattleRibbonSlot; // size:0x20
 
-INCLUDE_ASM("asm/us/battle/nonmatchings/battle2", func_800D5D28);
+// Draws one ribbon segment as a gouraud quad to the next segment, then fades
+// its colour and moves its head one eighth of the way to its tail.
+void func_800D5B6C(void) {
+    long p;
+    long flag;
+    POLY_G4* quad;
+    BattleRibbonSlot* slot;
+    BattleRibbonSlot* next;
+    s32 otz;
+    s32 color;
+
+    slot = (BattleRibbonSlot*)&g_BattleDetachedSlots[g_BattleDetachedCursor];
+    next = slot->next;
+    if (next != NULL) {
+        quad = D_80163C74;
+        SetRotMatrix(&g_BattleWorldView.m);
+        SetTransMatrix(&g_BattleWorldView.m);
+        otz = RotAverage4(&slot->head, &slot->tail, &next->head, &next->tail, (long*)&quad->x0, (long*)&quad->x1,
+                          (long*)&quad->x2, (long*)&quad->x3, &p, &flag);
+        if (!(flag & 0x60000)) {
+#ifdef PLATFORM_PSYZ
+            setlen(quad, 8);
+#else
+            quad->tag = 0x08000000;
+#endif
+            *(s32*)&quad->r0 = *(s32*)&quad->r1 = slot->color;
+            *(s32*)&quad->r2 = *(s32*)&quad->r3 = next->color;
+            AddPrim(&g_cDb->unk70[otz >> 2], quad);
+            D_80163C74 = quad + 1;
+        }
+    }
+    if (D_80062D98 == 0) {
+        if ((slot->color & 0xFFFFFF) == 0) {
+            slot->unk0 = -1;
+        }
+        color = slot->color & 0xFFFFFF;
+        color -= slot->fadeStep;
+        if (color < 0) {
+            color = 0;
+        }
+        slot->color = color | 0x3A000000;
+        slot->head.vx += (slot->tail.vx - slot->head.vx) >> 3;
+        slot->head.vy += (slot->tail.vy - slot->head.vy) >> 3;
+        slot->head.vz += (slot->tail.vz - slot->head.vz) >> 3;
+    }
+}
+
+// Slot of func_800D5D28: emits one ribbon segment (func_800D5B6C) per frame.
+// BattleSpawnBlinkEffect fills it.
+typedef struct {
+    /* 0x00 */ s16 state;
+    /* 0x02 */ s16 frame;
+    /* 0x04 */ MATRIX* parent;
+    /* 0x08 */ BattleRibbonSlot* last;
+    /* 0x0C */ s32 color;
+    /* 0x10 */ s32 fadeStep;
+    /* 0x14 */ s16 offsetZ;
+    /* 0x16 */ s16 duration;
+} BattleRibbonEmitter;
+
+// Both ends of a ribbon segment.
+typedef struct {
+    SVECTOR head;
+    SVECTOR tail;
+} BattleRibbonEnds;
+
+// The scratchpad while func_800D5D28 runs: the parent matrix relative to the
+// view at 0x1F800000, the rotated tail at 0x1F800020 and the new segment ends
+// at 0x1F800030.
+#define RIBBON_MATRIX ((MATRIX*)0x1F800000)
+
+extern s32 D_800F10E8;
+extern BattleRibbonEnds D_800F4E6C[2];
+
+// Emits one ribbon segment per frame at the parent matrix, with its tail
+// offsetZ along the matrix's z axis, and links it after the last one. From
+// frame 2 on, while state is 0, it first adds a segment at
+// D_800F4E6C[i ^ 1] plus a quarter of the step from D_800F4E6C[i] to the new
+// ends (i is D_800F10E8), then stores the new ends in D_800F4E6C[i].
+void func_800D5D28(void) {
+    s32 flag;
+    BattleRibbonEmitter* slot;
+    BattleRibbonSlot* seg;
+    s32 idx;
+    VECTOR* v = (VECTOR*)0x1F800020;
+    BattleRibbonEnds* ends = (BattleRibbonEnds*)0x1F800030;
+
+    slot = (BattleRibbonEmitter*)&g_BattleDetachedSlots[g_BattleDetachedCursor];
+    if (D_80062D98 != 0) {
+        return;
+    }
+    BattleComputeRelativeMatrix(&g_BattleWorldView.m, slot->parent, RIBBON_MATRIX);
+    SetRotMatrix(RIBBON_MATRIX);
+    SetTransMatrix(RIBBON_MATRIX);
+    ends->head.vx = RIBBON_MATRIX->t[0];
+    ends->head.vy = RIBBON_MATRIX->t[1];
+    ends->head.vz = RIBBON_MATRIX->t[2];
+    ends->tail.vx = 0;
+    ends->tail.vy = 0;
+    ends->tail.vz = slot->offsetZ;
+    RotTrans(&ends->tail, v, &flag);
+    ends->tail.vx = v->vx;
+    ends->tail.vy = v->vy;
+    ends->tail.vz = v->vz;
+    if (slot->state == 0 && slot->frame >= 2) {
+        seg = (BattleRibbonSlot*)&g_BattleDetachedSlots[BattleDetachedRegister(func_800D5B6C)];
+        idx = D_800F10E8;
+        seg->head.vx = (ends->head.vx - D_800F4E6C[idx].head.vx) / 4 + D_800F4E6C[idx ^ 1].head.vx;
+        seg->head.vy = (ends->head.vy - D_800F4E6C[idx].head.vy) / 4 + D_800F4E6C[idx ^ 1].head.vy;
+        seg->head.vz = (ends->head.vz - D_800F4E6C[idx].head.vz) / 4 + D_800F4E6C[idx ^ 1].head.vz;
+        seg->tail.vx = (ends->tail.vx - D_800F4E6C[idx].tail.vx) / 4 + D_800F4E6C[idx ^ 1].tail.vx;
+        seg->tail.vy = (ends->tail.vy - D_800F4E6C[idx].tail.vy) / 4 + D_800F4E6C[idx ^ 1].tail.vy;
+        seg->tail.vz = (ends->tail.vz - D_800F4E6C[idx].tail.vz) / 4 + D_800F4E6C[idx ^ 1].tail.vz;
+        seg->color = slot->color;
+        seg->fadeStep = slot->fadeStep;
+        seg->next = NULL;
+        if (slot->last != NULL) {
+            slot->last->next = seg;
+        }
+        slot->last = seg;
+    }
+    seg = (BattleRibbonSlot*)&g_BattleDetachedSlots[BattleDetachedRegister(func_800D5B6C)];
+    seg->head = ends->head;
+    seg->tail = ends->tail;
+    D_800F4E6C[D_800F10E8].head = ends->head;
+    D_800F4E6C[D_800F10E8].tail = ends->tail;
+    seg->color = slot->color;
+    seg->fadeStep = slot->fadeStep;
+    seg->next = NULL;
+    D_800F10E8 ^= 1;
+    if (slot->last != NULL) {
+        slot->last->next = seg;
+    }
+    slot->last = seg;
+    slot->frame++;
+    if (slot->frame >= slot->duration) {
+        slot->state = -1;
+    }
+}
 
 void BattleSpawnBlinkEffect(s32 arg0, s16 arg1, u32 arg2, s32 arg3, s32 arg4) {
     Unk801621F0* dst = &g_BattleDetachedSlots[BattleDetachedRegister(func_800D5D28)].raw;
@@ -2786,7 +5139,84 @@ void BattleSpawnBlinkEffect(s32 arg0, s16 arg1, u32 arg2, s32 arg3, s32 arg4) {
     ((s16*)&dst->unk14)[1] = (s16)arg4;
 }
 
+// Handwritten assembly: add/sub/addi, values in $t0-$t3 and $t9, and GTE
+// register moves in a fixed order. It builds one POLY_FT4 for a sprite that
+// lies in the XY plane of the current matrix and links it into the ordering
+// table at the depth of the matrix translation. It returns the next free
+// packet, or prim when the sprite is behind the camera.
+// The C body is for the native build.
+#ifndef NON_MATCHINGS
 INCLUDE_ASM("asm/us/battle/nonmatchings/battle2", BattleEffectSpriteAdd);
+#else
+void* BattleEffectSpriteAdd(BattleSpriteDesc* desc, u_long** ot, int otLen, void* prim) {
+    POLY_FT4* poly = prim;
+    SVECTOR corners[4];
+    MATRIX m;
+    u32 xy[4];
+    u32 sxy[3];
+    u32 uv;
+    s32 z;
+    s32 i;
+
+    // The original adds the corners as packed words, x in the low half and y
+    // in the high half, so a carry out of x reaches y. The same is done here.
+    xy[0] = (((u16)desc->x | ((u32)(u16)desc->y << 16)) & 0x1FFF1FFF) << 3;
+    xy[1] = xy[0] + (desc->w << 3);
+    xy[2] = xy[0] + (desc->h << 19);
+    xy[3] = xy[1] + (desc->h << 19);
+    for (i = 0; i < 4; i++) {
+        corners[i].vx = xy[i];
+        corners[i].vy = xy[i] >> 16;
+        corners[i].vz = 0;
+        corners[i].pad = 0;
+    }
+    gte_ldv3(&corners[0], &corners[1], &corners[2]);
+    gte_rtpt();
+    ReadRotMatrix(&m);
+    z = m.t[2];
+    if (z <= 0) {
+        return prim;
+    }
+    setlen(poly, 9);
+    addPrim(OT_ENTRY(ot, z >> (16 - otLen)), poly);
+    gte_stsxy3(&sxy[0], &sxy[1], &sxy[2]);
+    // A sprite one pixel wide or high is widened by one pixel.
+    if (sxy[0] == sxy[1]) {
+        sxy[1]++;
+    }
+    if (sxy[0] == sxy[2]) {
+        sxy[2] += 0x10000;
+    }
+    poly->x0 = sxy[0];
+    poly->y0 = sxy[0] >> 16;
+    poly->x1 = sxy[1];
+    poly->y1 = sxy[1] >> 16;
+    poly->x2 = sxy[2];
+    poly->y2 = sxy[2] >> 16;
+    gte_ldv0(&corners[3]);
+    gte_rtps();
+    gte_stsxy(&sxy[0]);
+    poly->x3 = sxy[0];
+    poly->y3 = sxy[0] >> 16;
+    // u and v are one 16-bit value in the original: a carry out of u reaches v.
+    uv = desc->u | (desc->v << 8);
+    poly->u0 = uv;
+    poly->v0 = uv >> 8;
+    poly->u1 = uv + desc->w;
+    poly->v1 = (uv + desc->w) >> 8;
+    poly->u2 = uv;
+    poly->v2 = (uv + (desc->h << 8)) >> 8;
+    poly->u3 = uv + desc->w;
+    poly->v3 = (uv + desc->w + (desc->h << 8)) >> 8;
+    poly->r0 = desc->r;
+    poly->g0 = desc->g;
+    poly->b0 = desc->b;
+    poly->code = desc->code;
+    poly->tpage = desc->tpage;
+    poly->clut = desc->clut;
+    return poly + 1;
+}
+#endif
 
 extern ModelRenderDesc D_800F14D0;
 
@@ -2814,15 +5244,72 @@ static void BattleDrawSelectionMarker(s32* arg0, s16 arg1) {
     D_800F14D0.flags &= ~MODEL_MIRROR_Y;
 }
 
-INCLUDE_ASM("asm/us/battle/nonmatchings/battle2", func_800D650C);
-
 extern u8 D_800F10EC[];
 extern u8 D_800F11E8[];
 extern u8 D_800F1304[];
-u8* const D_800A0DC8[] = {D_800F10EC, D_800F11E8, D_800F1304};
-INCLUDE_ASM("asm/us/battle/nonmatchings/battle2", func_800D6734);
 
-void func_800D6734(s32, s32);
+typedef struct {
+    /* 0x00 */ s16 unk0;
+    /* 0x02 */ s16 unk2;
+    /* 0x04 */ u8* unk4;
+    /* 0x08 */ s16 unk8;
+} Unk800D650CSlot;
+
+// Draws the flash model around an actor: it fades in over 4 frames, holds for
+// 8, fades out over 4, then frees its slot.
+void func_800D650C(void) {
+    SVECTOR pos;
+    MATRIX m;
+    VECTOR scale;
+    Unk800D650CSlot* slot;
+    BattleModel* model;
+    s32 frame;
+    s16 fade;
+
+    slot = (Unk800D650CSlot*)&g_BattleDetachedSlots[g_BattleDetachedCursor];
+    model = &g_BattleModels[slot->unk8];
+    RotMatrixYXZ(&model->rootRot, &m);
+    scale.vx = scale.vy = scale.vz = model->scale;
+    ScaleMatrix(&m, &scale);
+    BattleGetPartPosition(slot->unk8, model->boneIndices[0], &pos);
+    pos.vx -= (rsin(model->rootRot.vy) * (model->collisionRadius + 100)) >> 12;
+    pos.vz -= (rcos(model->rootRot.vy) * (model->collisionRadius + 100)) >> 12;
+    m.t[0] = (pos.vx * model->scale) >> 12;
+    m.t[1] = (pos.vy * model->scale) >> 12;
+    m.t[2] = (pos.vz * model->scale) >> 12;
+    CompMatrix(&g_BattleWorldView.m, &m, &m);
+    SetRotMatrix(&m);
+    SetTransMatrix(&m);
+    frame = slot->unk2;
+    if (frame < 4) {
+        fade = 0x1000 - (frame << 12) / 4;
+    } else {
+        frame -= 4;
+        fade = 0;
+        if (frame >= 8) {
+            frame -= 8;
+            if (frame < 4) {
+                fade = (frame << 12) / 4;
+            } else {
+                slot->unk0 = -1;
+                return;
+            }
+        }
+    }
+    if (D_80062D98 == 0) {
+        slot->unk2++;
+    }
+    BattleDrawSelectionMarker((s32*)slot->unk4, fade);
+}
+
+void func_800D6734(s32 arg0, s32 arg1) {
+    u8* table[] = {D_800F10EC, D_800F11E8, D_800F1304};
+    Unk800D650CSlot* dst;
+
+    dst = (Unk800D650CSlot*)&g_BattleDetachedSlots[BattleDetachedRegister(func_800D650C)];
+    dst->unk8 = arg0;
+    dst->unk4 = table[arg1];
+}
 
 static void BattleTriggerActorFlashMode0(s32 arg0) {
     D_800F14D0.flags = MODEL_DEPTH_CUE | MODEL_SEMI_TRANS; // Barrier
@@ -2973,6 +5460,12 @@ void func_800D6F78(void) {
     s32 palette;
     s32 angle;
 
+#ifdef PLATFORM_PSYZ
+    // The original reads palette unset: it is the caller's s1, and no function
+    // from the battle loop to this callback sets s1. Native stack contents can
+    // be negative, which makes a negative palette index.
+    palette = 0;
+#endif
     slot = &g_BattleDetachedSlots[g_BattleDetachedCursor].unk800D6F78;
     if (D_80062D98 == 0) {
         spark = &g_BattleDetachedSlots[BattleDetachedRegister(func_800D6D8C)].unk800D6D8C;
@@ -3234,11 +5727,209 @@ void BattleSpawnSpriteEffectAtBothSubModels(s32 arg0, s32 idx, s32 arg2, s32 arg
                             g_BattleModels[idx].defaultRotZ, arg2, arg3);
 }
 
+// Handwritten assembly, in the style of func_800D29D4: sub/add/addi, the
+// saved registers stored below $sp with no frame, GTE register moves in a fixed
+// order, and clip tests that take the screen points in $t0-$t3 and come back
+// through $at for a polygon that is off screen. It draws a model of two runs,
+// textured triangles and textured quads, and adds one offset to the vertices
+// of each polygon (triangles first, then quads). Flag 0x200 mirrors every v
+// coordinate (v ^ 0xFF). It has no mirror flags and no counters.
+// The C body is for the native build. It uses the helpers and types of the
+// func_800D29D4 body. The original reads the vertex offsets of the next entry
+// one entry early.
+#ifndef NON_MATCHINGS
 INCLUDE_ASM("asm/us/battle/nonmatchings/battle2", func_800D7D3C);
+#else
+typedef struct {
+    /* 0x00 */ ModelRenderDesc desc;
+    /* 0x10 */ SVECTOR* offsets; // one for each polygon
+} ModelOffsetRenderDesc;         // size:0x14
 
+s32 func_800D8304(s32 xy0, s32 xy1, s32 xy2);
+s32 func_800D83A4(s32 xy0, s32 xy1, s32 xy2, s32 xy3);
+
+#define MODEL_VERTEX(offset) ((SVECTOR*)(vertices + (offset)))
+
+// The original adds a vertex and its offset as packed words, x in the low half
+// and y in the high half, so a carry out of x reaches y. The same is done here.
+static void ModelOffsetVertex(SVECTOR* out, SVECTOR* v, SVECTOR* offset) {
+    u32 xy = ((u16)v->vx | ((u32)(u16)v->vy << 16)) + ((u16)offset->vx | ((u32)(u16)offset->vy << 16));
+
+    out->vx = xy;
+    out->vy = xy >> 16;
+    out->vz = v->vz + offset->vz;
+}
+
+void* func_800D7D3C(ModelOffsetRenderDesc* model, u_long** ot, int otLen, void* prim) {
+    ModelRenderDesc* desc = &model->desc;
+    OT_TYPE* table = (OT_TYPE*)ot;
+    SVECTOR* offset = model->offsets;
+    s32 flags = desc->flags;
+    u32 uvOffset = desc->uvOffset;
+    u32 color = (u16)desc->color;
+    u32 tpage = (u16)desc->tpage;
+    u32 clut = (u32)(u16)desc->clut << 16;
+    u32 vFlip = (flags & 0x200) ? 0xFF00 : 0;
+    s32 shift = 14 - otLen;
+    u8* vertices = (u8*)(desc->model + 1);
+    u8* entry = vertices + desc->model[0];
+    SVECTOR v[4];
+    s32 sxy[4];
+    s32 sz[4];
+    s32 depthCue;
+    s32 flag;
+    s32 otz;
+    s32 count;
+    s32 i;
+
+    if (!(flags & MODEL_DEPTH_CUE)) {
+        color |= (color << 8) | (color << 16);
+    }
+    color |= (flags & MODEL_SEMI_TRANS) << 22;
+    if (!(flags & MODEL_PRIM_TPAGE)) {
+        tpage += ((s16*)entry)[1] & 0x19F;
+    }
+
+    // Textured triangles
+    count = ((s16*)entry)[0];
+    entry += 4;
+    for (i = 0; i < count; i++, offset++) {
+        ModelTexTri* tri = (ModelTexTri*)entry;
+        POLY_FT3* poly = prim;
+
+        entry += sizeof(ModelTexTri);
+        ModelOffsetVertex(&v[0], MODEL_VERTEX(tri->vertex[0]), offset);
+        ModelOffsetVertex(&v[1], MODEL_VERTEX(tri->vertex[1]), offset);
+        ModelOffsetVertex(&v[2], MODEL_VERTEX(tri->vertex[2]), offset);
+        RotTransPers3(&v[0], &v[1], &v[2], &sxy[0], &sxy[1], &sxy[2], &depthCue, &flag);
+        gte_nclip();
+        if ((flag & 0x60000) || ModelRenderIsBackFace(flags, 0, 1)) {
+            continue;
+        }
+        if (func_800D8304(sxy[0], sxy[1], sxy[2])) {
+            continue;
+        }
+        *(u32*)&poly->x0 = sxy[0];
+        *(u32*)&poly->x1 = sxy[1];
+        *(u32*)&poly->x2 = sxy[2];
+        gte_avsz3();
+        gte_stotz(&otz);
+        setlen(poly, 7);
+        addPrim(&table[otz >> shift], poly);
+        *(u32*)&poly->u0 = (tri->uv0Clut + clut + uvOffset) ^ vFlip;
+        *(u16*)&poly->u1 = (tri->uv1 + uvOffset) ^ vFlip;
+        *(u16*)&poly->u2 = (tri->uv2 + uvOffset) ^ vFlip;
+        *(u32*)&poly->r0 = ModelRenderTexturedColor(flags, color, tri->attr, 0x24000000, tpage, &poly->tpage);
+        prim = poly + 1;
+    }
+
+    // Textured quads
+    count = *(s32*)entry;
+    entry += 4;
+    for (i = 0; i < count; i++, offset++) {
+        ModelTexQuad* quad = (ModelTexQuad*)entry;
+        POLY_FT4* poly = prim;
+
+        entry += sizeof(ModelTexQuad);
+        ModelOffsetVertex(&v[0], MODEL_VERTEX(quad->vertex[0]), offset);
+        ModelOffsetVertex(&v[1], MODEL_VERTEX(quad->vertex[1]), offset);
+        ModelOffsetVertex(&v[2], MODEL_VERTEX(quad->vertex[2]), offset);
+        RotTransPers3(&v[0], &v[1], &v[2], &sxy[0], &sxy[1], &sxy[2], &depthCue, &flag);
+        gte_nclip();
+        if ((flag & 0x60000) || ModelRenderIsBackFace(flags, 0, 0)) {
+            continue;
+        }
+        gte_stsz3(&sz[0], &sz[1], &sz[2]);
+        ModelOffsetVertex(&v[3], MODEL_VERTEX(quad->vertex[3]), offset);
+        gte_ldv0(&v[3]);
+        gte_rtps();
+        gte_stsxy(&sxy[3]);
+        gte_stsz(&sz[3]);
+        if (func_800D83A4(sxy[0], sxy[1], sxy[2], sxy[3])) {
+            continue;
+        }
+        *(u32*)&poly->x0 = sxy[0];
+        *(u32*)&poly->x1 = sxy[1];
+        *(u32*)&poly->x2 = sxy[2];
+        *(u32*)&poly->x3 = sxy[3];
+        otz = AverageZ4(sz[0], sz[1], sz[2], sz[3]);
+        setlen(poly, 9);
+        addPrim(&table[otz >> shift], poly);
+        *(u32*)&poly->u0 = (quad->uv0Clut + clut + uvOffset) ^ vFlip;
+        *(u16*)&poly->u1 = (quad->uv1 + uvOffset) ^ vFlip;
+        *(u16*)&poly->u2 = (quad->uv2 + uvOffset) ^ vFlip;
+        *(u16*)&poly->u3 = (quad->uv3 + uvOffset) ^ vFlip;
+        *(u32*)&poly->r0 = ModelRenderTexturedColor(flags, color, quad->attr, 0x2C000000, tpage, &poly->tpage);
+        prim = poly + 1;
+    }
+    return prim;
+}
+#undef MODEL_VERTEX
+#endif
+
+// Handwritten assembly: the same clip test as func_800D32B4, on $t0-$t2 with
+// an exit through `jr $at`.
+// The C body is for the native build: arguments in, 1 out where the original
+// leaves through $at.
+#ifndef NON_MATCHINGS
 INCLUDE_ASM("asm/us/battle/nonmatchings/battle2", func_800D8304);
+#else
+s32 func_800D8304(s32 xy0, s32 xy1, s32 xy2) {
+    s16 x0 = xy0;
+    s16 x1 = xy1;
+    s16 x2 = xy2;
+    s32 y0 = xy0 >> 16;
+    s32 y1 = xy1 >> 16;
+    s32 y2 = xy2 >> 16;
 
+    if (x0 < 0 && x1 < 0 && x2 < 0) {
+        return 1;
+    }
+    if (x0 >= 320 && x1 >= 320 && x2 >= 320) {
+        return 1;
+    }
+    if (y0 < 0 && y1 < 0 && y2 < 0) {
+        return 1;
+    }
+    if (y0 >= 166 && y1 >= 166 && y2 >= 166) {
+        return 1;
+    }
+    return 0;
+}
+#endif
+
+// Handwritten assembly: a second copy of func_800D3354, the clip test for four
+// points in $t0-$t3 with an exit through `jr $at`.
+// The C body is for the native build: arguments in, 1 out where the original
+// leaves through $at.
+#ifndef NON_MATCHINGS
 INCLUDE_ASM("asm/us/battle/nonmatchings/battle2", func_800D83A4);
+#else
+s32 func_800D83A4(s32 xy0, s32 xy1, s32 xy2, s32 xy3) {
+    s16 x0 = xy0;
+    s16 x1 = xy1;
+    s16 x2 = xy2;
+    s16 x3 = xy3;
+    s32 y0 = xy0 >> 16;
+    s32 y1 = xy1 >> 16;
+    s32 y2 = xy2 >> 16;
+    s32 y3 = xy3 >> 16;
+
+    if (x0 < 0 && x1 < 0 && x2 < 0 && x3 < 0) {
+        return 1;
+    }
+    if (x0 >= 320 && x1 >= 320 && x2 >= 320 && x3 >= 320) {
+        return 1;
+    }
+    if (y0 < 0 && y1 < 0 && y2 < 0 && y3 < 0) {
+        return 1;
+    }
+    if (y0 >= 166 && y1 >= 166 && y2 >= 166 && y3 >= 166) {
+        return 1;
+    }
+    return 0;
+}
+#endif
 
 typedef struct {
     /* 0x00 */ u16 unk0;

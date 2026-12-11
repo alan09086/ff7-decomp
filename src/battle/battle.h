@@ -1,3 +1,5 @@
+#ifndef BATTLE_H
+#define BATTLE_H
 #include <game.h>
 
 #define EFFECT_MODEL_SLOT (NUM_PARTY) // holds the model an effect overlay supplies
@@ -131,7 +133,7 @@ typedef struct {
     /* 0x09 */ u8 level;
     /* 0x0A */ s8 targetSubSlot;
     /* 0x0B */ s8 minElemInfluence;
-    /* 0x0C */ s8 formationIndex;
+    /* 0x0C */ u8 formationIndex;
     /* 0x0D */ u8 physAttack;
     /* 0x0E */ s8 magAttack;
     /* 0x0F */ u8 physEvade;
@@ -145,7 +147,8 @@ typedef struct {
     /* 0x17 */ u8 coverTargetSlot;
     /* 0x18 */ u16 attackMask;
     /* 0x1A */ u16 attackerMask;
-    /* 0x1C */ s32 statusAppliedMask;
+    /* 0x1C */ u16 statusAppliedMask;
+    /* 0x1E */ u16 unk1E;
     /* 0x20 */ u16 physDefence;
     /* 0x22 */ u16 magDefence;
     /* 0x24 */ u16 enemyId;
@@ -381,8 +384,7 @@ typedef struct {
     /* 0x1E90 */ u8 enemyTypeCount[3];
     /* 0x1E93 */ u8 pad1E93;
     /* 0x1E94 */ u16 attackerUnitMask;
-    /* 0x1E96 */ u16 playerContextOffset;
-    /* 0x1E98 */ u16 pad1E98;
+    /* 0x1E96 */ u16 playerContextOffset[2]; // one per postExecAction
     /* 0x1E9A */ s16 pendingActionPriority;
 } BattleSceneContext; // size:0x1E9C
 
@@ -435,9 +437,9 @@ typedef struct {
     /* 0x02A */ u8 colorB;
     /* 0x02B */ u8 boneIndices[16]; // [0] root, [11] and [12] feet
 
-    /* 0x03B */ s8 scriptEnabled;
+    /* 0x03B */ u8 scriptEnabled;
     /* 0x03C */ u8 scriptPc;
-    /* 0x03D */ s8 scriptWaitFrames;
+    /* 0x03D */ u8 scriptWaitFrames;
     /* 0x03E */ u8 animControlFlags;
     /* 0x03F */ u8 boneFlags[53];
     /* 0x074 */ s32 animInProgress;
@@ -450,14 +452,15 @@ typedef struct {
 } BattleModel; // size:0xB9C
 
 typedef struct {
-    /* 0x0000 */ u_long* unk0[0x1C];
-    /* 0x0070 */ u_long* unk70[0x1000];
-    /* 0x4070 */ u_long* unk4070[2];
-    /* 0x4078 */ u_long* unk4078[2];
-    /* 0x4080 */ u_long* unk4080[9];
-    /* 0x40A4 */ u_long* unk40A4[0x10];
-    /* 0x40E4 */ u_long* unk40E4[2];
-    /* 0x40EC */ u_long* unk40EC[2];
+    /* 0x0000 */ DRAWENV draw;
+    /* 0x005C */ DISPENV disp;
+    /* 0x0070 */ OT_TYPE unk70[0x1000];
+    /* 0x4070 */ OT_TYPE unk4070[2];
+    /* 0x4078 */ OT_TYPE unk4078[2];
+    /* 0x4080 */ OT_TYPE unk4080[9];
+    /* 0x40A4 */ OT_TYPE unk40A4[0x10];
+    /* 0x40E4 */ OT_TYPE unk40E4[2];
+    /* 0x40EC */ OT_TYPE unk40EC[2];
 } DB; // size:0x40F4
 
 typedef struct {
@@ -616,8 +619,7 @@ typedef struct {
     /* 0x12 */ u16 maxHP;
     /* 0x14 */ u16 capMP;
     /* 0x16 */ u16 capHP;
-    /* 0x18 */ u16 unk18;
-    /* 0x1A */ u16 unk1A;
+    /* 0x18 */ u16 unk18[2];
     /* 0x1C */ u32 limitBreakHPDivisor;
     /* 0x20 */ u32 accessoryStatusMask; // status mask granted by the equipped accessory
     /* 0x24 */ u32 enemySkillMateriaData;
@@ -649,6 +651,19 @@ typedef struct {
     /* 0x2A8 */ BattlePartyWork party[NUM_PARTY];
     /* 0x344 */ BattleUnitAttackSetup setup[NUM_PARTY];
 } BattleWork; // size:0x38C
+
+// The work and scene contexts occupy consecutive memory in the battle overlay.
+typedef struct {
+    BattleWork work;
+    BattleSceneContext scene;
+} BattleContext;
+
+#ifdef USE_INCLUDE_ASM
+#define BATTLE_CONTEXT_SCENE(context) ((context)->scene)
+#else
+// Native globals do not share the PS1 layout.
+#define BATTLE_CONTEXT_SCENE(context) g_BattleSceneContext
+#endif
 
 typedef struct Unk800A8D04 {
     /* 0x000 */ s32 actorId;
@@ -750,7 +765,7 @@ extern u8 g_EncounterType;
 extern BattleState g_BattleState;
 extern BattleWorldView g_BattleWorldView;
 extern DB* g_cDb;
-extern s32 g_dbIndex;
+extern volatile s32 g_dbIndex;
 extern short g_BattleEffectCursor;
 extern s16 g_BattleCurrentTargetMask;
 extern BattleModel g_BattleModels[NUM_BATTLE_ACTOR];
@@ -809,3 +824,5 @@ void BattleInitUnitAction(s32 index);
 void BattleEnableLimitToPlayerWithSpeed(s32 index);
 s32 BattleCopyMessageWithArgs(u8* dst, const u8* src, const u16* args);
 s8* BattleGetStringPtrFromStringBuffer(s32 arg0);
+
+#endif

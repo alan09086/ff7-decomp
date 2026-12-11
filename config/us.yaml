@@ -75,6 +75,7 @@ overlays:
       - [0x24290, c, cd]
       - [0x254F0, hasm, lzss]
       - [0x2573C, c, 34F3C]
+      - [0x26A3C, asm, 3623C]
       - [0x26A98, asm, psxsdk/libspu/s_i]
       - [0x26AB8, asm, psxsdk/libspu/s_ini]
       - [0x26C2C, asm, psxsdk/libspu/spu]
@@ -317,12 +318,12 @@ overlays:
       - [0x535CC, .sdata, 1F6B4]
       - [0x535FC, .sdata, 26B70]
       - [0x53610, .sbss, btlrand]
-      - [0x5361C, .sbss, 14C70]
+      - [0x5361C, sbss, 14C70]
       - [0x53630, .sbss, 15B44]
       - [0x53634, .sbss, unzip]
       - [0x53654, .sbss, 17238]
       - [0x53694, .sbss, input]
-      - [0x536A0, .sbss, 1F6B4]
+      - [0x536A0, sbss, 1F6B4]
       - [0x536D0, sbss, psxsdk/libgte/patchgte]
       - [0x536E0, sbss, psxsdk/libcard/patch]
       - [0x536F0, sbss, psxsdk/libcard/end]
@@ -373,14 +374,20 @@ overlays:
     vram_start: 0x800A0000
     bss_size: 0x70684
     segments:
-      - [0x0, .rodata, battle]
+      - [0x0, .rodata, battle_main]
+      - [0x154, .rodata, battle_2BF4]
+      - [0x1A8, .rodata, battle]
       - [0x5BC, .rodata, battle1]
       - [0x888, .rodata, battle2]
       - [0xDD4, .rodata, battle3]
-      - [0x1158, c, battle]
+      - [0x1038, .rodata, battle4]
+      - [0x1158, c, battle_main]
+      - [0x2BF4, c, battle_2BF4]
+      - [0x2CC4, c, battle]
       - [0x130E4, c, battle1]
       - [0x27B60, c, battle2]
       - [0x38A04, c, battle3]
+      - [0x44B88, c, battle4]
       - [0x47A38, data]
       - [0x4F5B0, .data, battle2]
       - [0x501DC, data]
@@ -528,6 +535,163 @@ overlays:
       - [0x1E8, c, itemmenu]
       - [0x3260, data, itemmenu]
       - [0x4020, bss]
+  - name: chngmenu
+    disk_path: disks/us/MENU/CHNGMENU.MNU
+    sha1: 2a331d9ac0358f1c7c870eb97b59944b80b8d8ef
+    base_path: menu
+    imports: [main]
+    symbol_addrs_path:
+    - config/symbols.chngmenu.us.txt
+    migrate_rodata_to_functions: true
+    vram_start: 0x801D0000
+    segments:
+      - [0x0, c, chngmenu]
+      - [0x1C4, data]
+  - name: eqipmenu
+    disk_path: disks/us/MENU/EQIPMENU.MNU
+    sha1: ed5414ae8376e2c1f982a8d43bd22e0df9b26ba7
+    base_path: menu
+    imports: [main]
+    symbol_addrs_path:
+    - config/symbols.eqipmenu.us.txt
+    migrate_rodata_to_functions: true
+    vram_start: 0x801D0000
+    segments:
+      - [0x0, .rodata, eqipmenu]
+      - [0x124, c, eqipmenu]
+      - [0x82A4, data]
+  - name: formmenu
+    disk_path: disks/us/MENU/FORMMENU.MNU
+    sha1: 4d28f43745d28b795e204727fc637e1a23446514
+    base_path: menu
+    imports: [main]
+    symbol_addrs_path:
+    - config/symbols.formmenu.us.txt
+    migrate_rodata_to_functions: true
+    vram_start: 0x801D0000
+    segments:
+      - [0x0, .rodata, formmenu]
+      - [0x198, c, formmenu]
+      - [0x1CF8, data]
+  - name: limtmenu
+    disk_path: disks/us/MENU/LIMTMENU.MNU
+    sha1: d0f4da9e8e948bebd17a9f2f0199ebddc41b2c60
+    base_path: menu
+    imports: [main]
+    symbol_addrs_path:
+    - config/symbols.limtmenu.us.txt
+    migrate_rodata_to_functions: true
+    vram_start: 0x801D0000
+    segments:
+      - [0x0, .rodata, limtmenu]
+      - [0x2C, c, limtmenu]
+      - [0x1320, data]
+  - name: mgicmenu
+    disk_path: disks/us/MENU/MGICMENU.MNU
+    sha1: 0e87fc4f10a748aca91f6c2b590c8f87a1591874
+    base_path: menu
+    imports: [main]
+    symbol_addrs_path:
+    - config/symbols.mgicmenu.us.txt
+    migrate_rodata_to_functions: true
+    vram_start: 0x801D0000
+    segments:
+      - [0x0, .rodata, mgicmenu]
+      - [0x124, c, mgicmenu]
+      - [0x2930, data]
+  - name: namemenu
+    disk_path: disks/us/MENU/NAMEMENU.MNU
+    sha1: 98e1948fdac1296709d19fb3a508fdec40698864
+    base_path: menu
+    imports: [main]
+    symbol_addrs_path:
+    - config/symbols.namemenu.us.txt
+    migrate_rodata_to_functions: true
+    vram_start: 0x801D0000
+    segments:
+      - [0x0, .rodata, namemenu]
+      - [0x14, c, namemenu]
+      - [0x14E8, c, namemenu2]
+      - [0x1E78, data]
+  - name: patymenu
+    disk_path: disks/us/MENU/PATYMENU.MNU
+    sha1: d7e612d45db2936114e1bfffb3303a0ccd10e88b
+    base_path: menu
+    imports: [main]
+    symbol_addrs_path:
+    - config/symbols.patymenu.us.txt
+    migrate_rodata_to_functions: true
+    vram_start: 0x801D0000
+    segments:
+      - [0x0, .rodata, patymenu]
+      - [0x198, c, patymenu]
+      - [0x65C, data]
+  - name: shopmenu
+    disk_path: disks/us/MENU/SHOPMENU.MNU
+    sha1: 909a66fb4db71ebd41ec3d584921d28479c64151
+    base_path: menu
+    imports: [main]
+    symbol_addrs_path:
+    - config/symbols.shopmenu.us.txt
+    migrate_rodata_to_functions: true
+    vram_start: 0x801D0000
+    segments:
+      - [0x0, .rodata, shopmenu]
+      - [0x84, c, shopmenu]
+      - [0x42C8, data]
+  - name: statmenu
+    disk_path: disks/us/MENU/STATMENU.MNU
+    sha1: e39305f9c3b9801f3dd86023fd6a5a5874a182dc
+    base_path: menu
+    imports: [main]
+    symbol_addrs_path:
+    - config/symbols.statmenu.us.txt
+    migrate_rodata_to_functions: true
+    vram_start: 0x801D0000
+    segments:
+      - [0x0, c, statmenu]
+      - [0x1968, data]
+  - name: snobo
+    disk_path: disks/us/MINI/SNOBO.BIN.dec
+    sha1: 9d768ea6714c31fc1560760bf12d07d45084b501
+    base_path: mini/snobo
+    imports: [main]
+    symbol_addrs_path:
+      - config/symbols.snobo.us.txt
+    migrate_rodata_to_functions: true
+    vram_start: 0x800A0000
+    segments:
+      - [0x0, .rodata, snobo]
+      - [0x390, c, snobo]
+      - [0x1FD74, data]
+  - name: snobo2
+    disk_path: disks/us/MINI/SNOBO2.BIN.dec
+    sha1: 5ed8e6f3cbef1a1eec0f6b8543a34efe80d9c43b
+    base_path: mini/snobo2
+    imports: [main]
+    symbol_addrs_path:
+      - config/symbols.snobo2.us.txt
+    migrate_rodata_to_functions: true
+    vram_start: 0x800A0000
+    segments:
+      - [0x0, .rodata, snobo2]
+      - [0x448, c, snobo2]
+      - [0x18260, data]
+  - name: submar
+    disk_path: disks/us/MINI/SUBMAR.BIN.dec
+    sha1: a8a28632ca5631567259ec57cc2257751e867f76
+    base_path: mini/submar
+    imports: [main]
+    symbol_addrs_path:
+      - config/symbols.submar.us.txt
+    migrate_rodata_to_functions: true
+    vram_start: 0x800A0000
+    segments:
+      - [0x0, .rodata, submar]
+      - [0x7C, .rodata, submar2]
+      - [0xBC, c, submar]
+      - [0xCA40, c, submar2]
+      - [0xD330, data]
   - name: world
     disk_path: disks/us/WORLD/WORLD.BIN.dec
     sha1: a6b26b066e6fb8b5985c928d76faeb6f5f29ce2c
@@ -605,10 +769,10 @@ overlays:
     imports: [main]
     symbol_addrs_path:
       - config/symbols.condor.us.txt
-    migrate_rodata_to_functions: false
+    migrate_rodata_to_functions: true
     vram_start: 0x800A0000
     segments:
-      - [0x0, rodata, condor]
+      - [0x0, .rodata, condor]
       - [0x37C, c, condor]
       - [0x1E7D8, data, condor]
   - name: highway
@@ -808,3 +972,3498 @@ overlays:
       - [0, c, sennkoku]
       - [0x930, data, sennkoku_model]
       - [0x559C, data, sennkoku_buffers]
+  - name: brand
+    disk_path: disks/us/MAGIC/BRAND.BIN
+    sha1: 88229c0fc1c75b10782ad1fcddf47b92e3127215
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    migrate_rodata_to_functions: true
+    symbol_addrs_path:
+      - config/symbols.magic-brand.us.txt
+    segments:
+      - [0, .rodata, brand]
+      - [0x20, c, brand]
+      - [0xCD0, tim, brand_texture]
+      - [0x4930, data, brand]
+  - name: break_magic
+    disk_path: disks/us/MAGIC/BREAK.BIN
+    sha1: ad256c6a7b55169104d43192f6bc01f705e5f0a2
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-break_magic.us.txt
+    segments:
+      - [0, c, break_magic]
+      - [0x8DC, tim, break_magic_texture]
+      - [0x1895C, data, break_magic]
+  - name: deadsef
+    disk_path: disks/us/MAGIC/DEADSEF.BIN
+    sha1: 71b21470e038b3d31534902fd792e4a5bf68a63d
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    migrate_rodata_to_functions: true
+    symbol_addrs_path:
+      - config/symbols.magic-deadsef.us.txt
+    segments:
+      - [0, .rodata, deadsef]
+      - [0x40, c, deadsef]
+      - [0x3958, data, deadsef]
+  - name: gattai
+    disk_path: disks/us/MAGIC/GATTAI.BIN
+    sha1: 1e3c0b5dd198f0a2c8d93bc575adeaed66a3d057
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-gattai.us.txt
+    segments:
+      - [0, c, gattai]
+  - name: hari1000
+    disk_path: disks/us/MAGIC/HARI1000.BIN
+    sha1: f2d982793370f64621ffdbe0da26b927449ea6e7
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    migrate_rodata_to_functions: true
+    symbol_addrs_path:
+      - config/symbols.magic-hari1000.us.txt
+    segments:
+      - [0, .rodata, hari1000]
+      - [0x30, c, hari1000]
+      - [0x1070, data, hari1000]
+      - [0x119C, tim, hari1000_texture]
+      - [0x21DC, tim, hari1000_texture2]
+      - [0x321C, tim, hari1000_texture3]
+      - [0x425C, data, hari1000_425C]
+  - name: jinrai
+    disk_path: disks/us/MAGIC/JINRAI.BIN
+    sha1: d28d5e991126ca8500f410377a2ef73d93324f67
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-jinrai.us.txt
+    segments:
+      - [0, c, jinrai]
+      - [0x310, tim, jinrai_texture]
+      - [0x3350, data, jinrai]
+  - name: lv4jibak
+    disk_path: disks/us/MAGIC/LV4JIBAK.BIN
+    sha1: eb527a7b4abd3550dcaaba946c39ed09f390497d
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    migrate_rodata_to_functions: true
+    symbol_addrs_path:
+      - config/symbols.magic-lv4jibak.us.txt
+    segments:
+      - [0, .rodata, lv4jibak]
+      - [0x1C, c, lv4jibak]
+      - [0x1904, tim, lv4jibak_texture]
+      - [0x7944, data, lv4jibak]
+  - name: shield
+    disk_path: disks/us/MAGIC/SHIELD.BIN
+    sha1: 740e7ad0596b810869ca9a0ca129141496ce1a8e
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    migrate_rodata_to_functions: true
+    symbol_addrs_path:
+      - config/symbols.magic-shield.us.txt
+    segments:
+      - [0, .rodata, shield]
+      - [0x10, c, shield]
+      - [0x8E4, data, shield]
+  - name: tears
+    disk_path: disks/us/MAGIC/TEARS.BIN
+    sha1: decdeb398bcfb4e8c09d0600bfba9edb4766fe4b
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-tears.us.txt
+    segments:
+      - [0, c, tears]
+      - [0x450, data, tears]
+  - name: w_wind
+    disk_path: disks/us/MAGIC/W_WIND.BIN
+    sha1: 8ee9c2b851ccf83a475992be6cc89154a000cd81
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    migrate_rodata_to_functions: true
+    symbol_addrs_path:
+      - config/symbols.magic-w_wind.us.txt
+    segments:
+      - [0, .rodata, w_wind]
+      - [0x10, c, w_wind]
+      - [0x61C, tim, w_wind_texture]
+      - [0x483C, data, w_wind]
+  - name: berserk
+    disk_path: disks/us/MAGIC/BERSERK.BIN
+    sha1: 31f863e25f8245b720ed3470d01cf39dd28632c9
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    migrate_rodata_to_functions: true
+    symbol_addrs_path:
+      - config/symbols.magic-berserk.us.txt
+    segments:
+      - [0, .rodata, berserk]
+      - [0x18, c, berserk]
+      - [0x858, tim, berserk_texture]
+      - [0x208D8, data, berserk]
+  - name: knights
+    disk_path: disks/us/MAGIC/KNIGHTS.BIN
+    sha1: 2a01fa98ffe760fe490660277bb66a8b901e7eb2
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    migrate_rodata_to_functions: true
+    symbol_addrs_path:
+      - config/symbols.magic-knights.us.txt
+    segments:
+      - [0, .rodata, knights]
+      - [0x50, c, knights]
+      - [0xEB4C, data, knights]
+      - [0x1BB38, tim, knights_texture]
+      - [0x23B78, data, knights_23B78]
+  - name: tifa
+    disk_path: disks/us/MAGIC/TIFA.BIN
+    sha1: ec12856024610e63ee78bbe020e7d650ffa07fed
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    migrate_rodata_to_functions: true
+    symbol_addrs_path:
+      - config/symbols.magic-tifa.us.txt
+    segments:
+      - [0, .rodata, tifa]
+      - [0x20, c, tifa]
+      - [0xCF88, data, tifa]
+      - [0x23900, tim, tifa_texture]
+      - [0x43B00, data, tifa_43B00]
+  - name: vahamut0
+    disk_path: disks/us/MAGIC/VAHAMUT0.BIN
+    sha1: 5f54c0eead0c1c7552a799c98816bdc54c8c77c3
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    migrate_rodata_to_functions: true
+    symbol_addrs_path:
+      - config/symbols.magic-vahamut0.us.txt
+    segments:
+      - [0, .rodata, vahamut0]
+      - [0x60, c, vahamut0]
+      - [0x7A3C, tim, vahamut0_texture]
+      - [0x27A9C, data, vahamut0]
+  - name: catastro
+    disk_path: disks/us/MAGIC/CATASTRO.BIN
+    sha1: d40ad033c3f8fb9050327f37031a1ac4d5cbd8ce
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    migrate_rodata_to_functions: true
+    symbol_addrs_path:
+      - config/symbols.magic-catastro.us.txt
+    segments:
+      - [0, .rodata, catastro]
+      - [0x58, c, catastro]
+      - [0x4CD4, tim, catastro_texture]
+      - [0x14D54, data, catastro]
+  - name: scope
+    disk_path: disks/us/MAGIC/SCOPE.BIN
+    sha1: 73f0123bcdda3a083dcc18a6fe6f80176dfce4a1
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    migrate_rodata_to_functions: true
+    symbol_addrs_path:
+      - config/symbols.magic-scope.us.txt
+    segments:
+      - [0, .rodata, scope]
+      - [0x28, c, scope]
+      - [0xDD8, tim, scope_texture]
+      - [0xCE38, data, scope]
+  - name: almighty
+    disk_path: disks/us/MAGIC/ALMIGHTY.BIN
+    sha1: e9659d8ef9e3096975df9ee044394eb9336f8715
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-almighty.us.txt
+    segments:
+      - [0, c, almighty]
+      - [0x574, data, almighty]
+  - name: beat
+    disk_path: disks/us/MAGIC/BEAT.BIN
+    sha1: 7e91579b7c7ad6edf8f79469182048c3db74f48f
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-beat.us.txt
+    segments:
+      - [0, c, beat]
+      - [0xE70, tim, beat_texture]
+      - [0xB010, data, beat]
+  - name: bio
+    disk_path: disks/us/MAGIC/BIO.BIN
+    sha1: dd85dde908e5d8395fadc70b122d8bced484b109
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-bio.us.txt
+    segments:
+      - [0, c, bio]
+      - [0x6C8, tim, bio_texture]
+      - [0x7728, data, bio]
+  - name: blaver
+    disk_path: disks/us/MAGIC/BLAVER.BIN
+    sha1: f66b889c470406b599629ab07d09f865a611f59e
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-blaver.us.txt
+    segments:
+      - [0, c, blaver]
+      - [0x7A0, data, blaver]
+      - [0x15A8, tim, blaver_texture]
+      - [0xE628, data, blaver_E628]
+  - name: boost
+    disk_path: disks/us/MAGIC/BOOST.BIN
+    sha1: 119e4dccbf935a2636540d309e6592f3f73dc596
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-boost.us.txt
+    segments:
+      - [0, c, boost]
+      - [0x4CC, tim, boost_texture]
+      - [0x852C, data, boost]
+  - name: chi
+    disk_path: disks/us/MAGIC/CHI.BIN
+    sha1: b5de9815d1ad037a9e8f1738bdb9e476b264028b
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-chi.us.txt
+    segments:
+      - [0, c, chi]
+      - [0x6D8, tim, chi_texture]
+      - [0x4718, data, chi]
+  - name: climb
+    disk_path: disks/us/MAGIC/CLIMB.BIN
+    sha1: 914e8132efde0037edd70ec91b9c8442325b6688
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-climb.us.txt
+    segments:
+      - [0, c, climb]
+      - [0xBBC, tim, climb_texture]
+      - [0x4BFC, data, climb]
+  - name: daichi
+    disk_path: disks/us/MAGIC/DAICHI.BIN
+    sha1: 7763c442980aa30de6b4304c04719e89288bf326
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-daichi.us.txt
+    segments:
+      - [0, c, daichi]
+      - [0xBB0, tim, daichi_texture]
+      - [0x6C10, data, daichi]
+  - name: debucho
+    disk_path: disks/us/MAGIC/DEBUCHO.BIN
+    sha1: 2c93869c761261c5109d03654d09a8242e8ba0e2
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    migrate_rodata_to_functions: true
+    symbol_addrs_path:
+      - config/symbols.magic-debucho.us.txt
+    segments:
+      - [0, .rodata, debucho]
+      - [0x40, c, debucho]
+      - [0x1E80, tim, debucho_texture]
+      - [0xA020, data, debucho]
+  - name: dejon
+    disk_path: disks/us/MAGIC/DEJON.BIN
+    sha1: defe5232831b81a016d7d868f79681de9e52db0c
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-dejon.us.txt
+    segments:
+      - [0, c, dejon]
+      - [0xE24, tim, dejon_texture]
+      - [0x14EC4, data, dejon]
+  - name: echoes
+    disk_path: disks/us/MAGIC/ECHOES.BIN
+    sha1: cf7b802d0a7807fb8cc32bba1e51fb5c994b064c
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-echoes.us.txt
+    segments:
+      - [0, c, echoes]
+      - [0x474, tim, echoes_texture]
+      - [0x64B4, data, echoes]
+  - name: elevator
+    disk_path: disks/us/MAGIC/ELEVATOR.BIN
+    sha1: f9f21d01047b6b42249c8b0e6a68694bd3cf2c79
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-elevator.us.txt
+    segments:
+      - [0, c, elevator]
+      - [0x1024, data, elevator]
+  - name: escape
+    disk_path: disks/us/MAGIC/ESCAPE.BIN
+    sha1: 816a4482bc577d60526a848dae84d1c820464d4c
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-escape.us.txt
+    segments:
+      - [0, c, escape]
+      - [0xEB8, data, escape]
+  - name: esna
+    disk_path: disks/us/MAGIC/ESNA.BIN
+    sha1: 5d3e7ac74c7be149ed8e1915cace298e395e7d1e
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-esna.us.txt
+    segments:
+      - [0, c, esna]
+      - [0x5F4, tim, esna_texture]
+      - [0x4814, data, esna]
+  - name: flame
+    disk_path: disks/us/MAGIC/FLAME.BIN
+    sha1: ad59147c13219da0bb7157adf0b12a43d73c733c
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-flame.us.txt
+    segments:
+      - [0, c, flame]
+      - [0x134C, tim, flame_texture]
+      - [0xD3AC, data, flame]
+  - name: fullcare
+    disk_path: disks/us/MAGIC/FULLCARE.BIN
+    sha1: 2f5496142b4f97e634c192671cab78752512e9bf
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-fullcare.us.txt
+    segments:
+      - [0, c, fullcare]
+      - [0x10DC, tim, fullcare_texture]
+      - [0x1315C, data, fullcare]
+  - name: h_blow
+    disk_path: disks/us/MAGIC/H_BLOW.BIN
+    sha1: 39a2bcdfcc5e964193d3a9b65136adf08ce67ef6
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-h_blow.us.txt
+    segments:
+      - [0, c, h_blow]
+      - [0x1224, tim, h_blow_texture]
+      - [0x11284, data, h_blow]
+  - name: hakou
+    disk_path: disks/us/MAGIC/HAKOU.BIN
+    sha1: f299e0009f93bcaefc2acd553a5cff561d07d711
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    migrate_rodata_to_functions: true
+    symbol_addrs_path:
+      - config/symbols.magic-hakou.us.txt
+    segments:
+      - [0, .rodata, hakou]
+      - [0x10, c, hakou]
+      - [0x1D24, tim, hakou_texture]
+      - [0x46E4, data, hakou]
+  - name: hvshot
+    disk_path: disks/us/MAGIC/HVSHOT.BIN
+    sha1: 4394c8ec7de2f3b81721a2aa0c9a2df4781b3251
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-hvshot.us.txt
+    segments:
+      - [0, c, hvshot]
+      - [0x10AC, data, hvshot]
+      - [0x1A18, tim, hvshot_texture]
+      - [0x4A98, data, hvshot_4A98]
+  - name: iyashi
+    disk_path: disks/us/MAGIC/IYASHI.BIN
+    sha1: 312384ae6860c56ac2253266994d2811df73f669
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-iyashi.us.txt
+    segments:
+      - [0, c, iyashi]
+      - [0xE3C, data, iyashi]
+      - [0x1D1C, tim, iyashi_texture]
+      - [0x7D5C, data, iyashi_7D5C]
+  - name: jaki
+    disk_path: disks/us/MAGIC/JAKI.BIN
+    sha1: 51f7aa20049eeb1316b24059b9149919c11de2a4
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-jaki.us.txt
+    segments:
+      - [0, c, jaki]
+      - [0xC2C, data, jaki]
+      - [0xC30, tim, jaki_texture]
+      - [0x1770, data, jaki_1770]
+  - name: kinzan
+    disk_path: disks/us/MAGIC/KINZAN.BIN
+    sha1: 4a7ac9ac102d157c5cbd305c50543f7ead8a6017
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-kinzan.us.txt
+    segments:
+      - [0, c, kinzan]
+      - [0x6F4, tim, kinzan_texture]
+      - [0x1034, data, kinzan]
+  - name: kyogiri
+    disk_path: disks/us/MAGIC/KYOGIRI.BIN
+    sha1: 1c5f8d68eefa84331c68987c14576567327c2b89
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-kyogiri.us.txt
+    segments:
+      - [0, c, kyogiri]
+      - [0x714, data, kyogiri]
+      - [0x14CC, tim, kyogiri_texture]
+      - [0x350C, data, kyogiri_350C]
+  - name: laser
+    disk_path: disks/us/MAGIC/LASER.BIN
+    sha1: 5754a13afaf4edc8e3d152ee493da715f252da3c
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-laser.us.txt
+    segments:
+      - [0, c, laser]
+      - [0x764, tim, laser_texture]
+      - [0x187C4, data, laser]
+  - name: m_break
+    disk_path: disks/us/MAGIC/M_BREAK.BIN
+    sha1: eaebfb97e1d267941526f2ff12a24dc47d174058
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-m_break.us.txt
+    segments:
+      - [0, c, m_break]
+      - [0xAC4, data, m_break]
+      - [0x1430, tim, m_break_texture]
+      - [0x5090, data, m_break_5090]
+  - name: magend
+    disk_path: disks/us/MAGIC/MAGEND.BIN
+    sha1: 2af3b214c94b309918fb2a8664f7512a9c60d5ca
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-magend.us.txt
+    segments:
+      - [0, c, magend]
+      - [0x4B4, tim, magend_texture]
+      - [0x16D4, data, magend]
+  - name: onpa
+    disk_path: disks/us/MAGIC/ONPA.BIN
+    sha1: 7f69f854720aca3f91503da33f119f9eae1a61bd
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-onpa.us.txt
+    segments:
+      - [0, c, onpa]
+      - [0x600, data, onpa]
+  - name: resist
+    disk_path: disks/us/MAGIC/RESIST.BIN
+    sha1: af784deaa026da54c2623b558c7db6ea7ee5178b
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    migrate_rodata_to_functions: true
+    symbol_addrs_path:
+      - config/symbols.magic-resist.us.txt
+    segments:
+      - [0, .rodata, resist]
+      - [0x10, c, resist]
+      - [0x63C, tim, resist_texture]
+      - [0x1075C, data, resist]
+  - name: rollfire
+    disk_path: disks/us/MAGIC/ROLLFIRE.BIN
+    sha1: 506c3962c8b8a6c9ab9cd5f144144f01ecf2883d
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-rollfire.us.txt
+    segments:
+      - [0, c, rollfire]
+      - [0x93C, tim, rollfire_texture]
+      - [0xC99C, data, rollfire]
+  - name: s_beam
+    disk_path: disks/us/MAGIC/S_BEAM.BIN
+    sha1: eb3eb9c48c23d0dd2cd49b7b6bafdda91ec1876b
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-s_beam.us.txt
+    segments:
+      - [0, c, s_beam]
+      - [0x2308, tim, s_beam_texture]
+      - [0x12408, data, s_beam]
+  - name: s_guard
+    disk_path: disks/us/MAGIC/S_GUARD.BIN
+    sha1: befe3b96ff84bfe2ccf94b43bd36a42ff0a5f65a
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-s_guard.us.txt
+    segments:
+      - [0, c, s_guard]
+      - [0xBFC, tim, s_guard_texture]
+      - [0x10BC, data, s_guard]
+  - name: slow
+    disk_path: disks/us/MAGIC/SLOW.BIN
+    sha1: 877c38008ec60b7b717a03c3369764fb3ad2078c
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-slow.us.txt
+    segments:
+      - [0, c, slow]
+      - [0xA28, tim, slow_texture]
+      - [0x4A88, data, slow]
+  - name: smkball
+    disk_path: disks/us/MAGIC/SMKBALL.BIN
+    sha1: 1888a8fe8e808e76598bdd396a38d3c264238873
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-smkball.us.txt
+    segments:
+      - [0, c, smkball]
+      - [0x310, tim, smkball_texture]
+      - [0x6350, data, smkball]
+  - name: threat
+    disk_path: disks/us/MAGIC/THREAT.BIN
+    sha1: 1ceaba779b289a572ad08fe67d36ba90996f1566
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-threat.us.txt
+    segments:
+      - [0, c, threat]
+      - [0x410, tim, threat_texture]
+      - [0x8450, data, threat]
+  - name: timedmg
+    disk_path: disks/us/MAGIC/TIMEDMG.BIN
+    sha1: a2702fefed4d4d088ad1711dc6d1f4de3726bb23
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-timedmg.us.txt
+    segments:
+      - [0, c, timedmg]
+      - [0x1834, tim, timedmg_texture]
+      - [0x3094, data, timedmg]
+  - name: to_seki
+    disk_path: disks/us/MAGIC/TO_SEKI.BIN
+    sha1: 764d9483644945adb7d42fb54e7b605a525b8696
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-to_seki.us.txt
+    segments:
+      - [0, c, to_seki]
+      - [0x1ADC, tim, to_seki_texture]
+      - [0x9B3C, data, to_seki]
+  - name: tornado
+    disk_path: disks/us/MAGIC/TORNADO.BIN
+    sha1: c9ca61f5c400f2f5be76ca310f449f32cdee8db9
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-tornado.us.txt
+    segments:
+      - [0, c, tornado]
+      - [0x1164, tim, tornado_texture]
+      - [0x111C4, data, tornado]
+  - name: veget
+    disk_path: disks/us/MAGIC/VEGET.BIN
+    sha1: 748d8ad5c75a38af7ccf3f6bc32a7c2f027da097
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-veget.us.txt
+    segments:
+      - [0, c, veget]
+      - [0x9B0, tim, veget_texture]
+      - [0x6A50, data, veget]
+  - name: wall
+    disk_path: disks/us/MAGIC/WALL.BIN
+    sha1: b04f4f83ab86b035495ce054de69a5fc0dcb68d2
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-wall.us.txt
+    segments:
+      - [0, c, wall]
+      - [0x830, data, wall]
+  - name: whirl
+    disk_path: disks/us/MAGIC/WHIRL.BIN
+    sha1: 9b34335281ec8a5bead8d231ad0654ba9b0c3b61
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-whirl.us.txt
+    segments:
+      - [0, c, whirl]
+      - [0x1150, tim, whirl_texture]
+      - [0x111B0, data, whirl]
+  - name: aeroga
+    disk_path: disks/us/MAGIC/AEROGA.BIN
+    sha1: 33afd09c02f7804b86f0ca0e16f1ee8c197c1b56
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-aeroga.us.txt
+    segments:
+      - [0, c, aeroga]
+      - [0xA64, data, aeroga]
+  - name: ayasii
+    disk_path: disks/us/MAGIC/AYASII.BIN
+    sha1: d8a951159a2293d9a39521f42cc351f3b6dea268
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-ayasii.us.txt
+    segments:
+      - [0, c, ayasii]
+      - [0x584, tim, ayasii_texture]
+      - [0x65C4, data, ayasii]
+  - name: bacume
+    disk_path: disks/us/MAGIC/BACUME.BIN
+    sha1: 0c6f8c7c8f1a31012d89c49406375c5473c8d910
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-bacume.us.txt
+    segments:
+      - [0, c, bacume]
+      - [0xE40, tim, bacume_texture]
+      - [0x5B80, data, bacume]
+  - name: biora
+    disk_path: disks/us/MAGIC/BIORA.BIN
+    sha1: 3111ff45f8e372901e74a68f3fdc744e0ee45dc8
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-biora.us.txt
+    segments:
+      - [0, c, biora]
+      - [0xC00, tim, biora_texture]
+      - [0x18CE0, data, biora]
+  - name: chikasui
+    disk_path: disks/us/MAGIC/CHIKASUI.BIN
+    sha1: c5b4245168b6da7cb0d21ace51988a5888a2a994
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-chikasui.us.txt
+    segments:
+      - [0, c, chikasui]
+      - [0x7D4, tim, chikasui_texture]
+      - [0xC94, data, chikasui]
+  - name: daisenp
+    disk_path: disks/us/MAGIC/DAISENP.BIN
+    sha1: daab4851fb18507370d70ecee6e6b335e1307f40
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-daisenp.us.txt
+    segments:
+      - [0, c, daisenp]
+      - [0xED8, tim, daisenp_texture]
+      - [0x6F18, data, daisenp]
+  - name: debaria
+    disk_path: disks/us/MAGIC/DEBARIA.BIN
+    sha1: 1d00936496b739fe559f62ad7d6721ce0fb97e97
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-debaria.us.txt
+    segments:
+      - [0, c, debaria]
+      - [0x136C, data, debaria]
+  - name: dise
+    disk_path: disks/us/MAGIC/DISE.BIN
+    sha1: 3da61d4d3cfdd5331c24664900be12ce7d2e72b9
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-dise.us.txt
+    segments:
+      - [0, c, dise]
+      - [0x1700, tim, dise_texture]
+      - [0x5760, data, dise]
+  - name: dive
+    disk_path: disks/us/MAGIC/DIVE.BIN
+    sha1: 5a4b2de66ac52410db8352487e2e776a8684d7e9
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-dive.us.txt
+    segments:
+      - [0, c, dive]
+      - [0xCA4, tim, dive_texture]
+      - [0x8C64, data, dive]
+  - name: gaishu
+    disk_path: disks/us/MAGIC/GAISHU.BIN
+    sha1: 564aad771d91ada567bba9bc6ecc32e06ac44f47
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-gaishu.us.txt
+    segments:
+      - [0, c, gaishu]
+      - [0x9E0, tim, gaishu_texture]
+      - [0x1320, data, gaishu]
+  - name: hakai
+    disk_path: disks/us/MAGIC/HAKAI.BIN
+    sha1: 90098828bf03bd13ae535a566c10ff522158963b
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-hakai.us.txt
+    segments:
+      - [0, c, hakai]
+      - [0x4C4, tim, hakai_texture]
+      - [0x6504, data, hakai]
+  - name: hanmmer
+    disk_path: disks/us/MAGIC/HANMMER.BIN
+    sha1: 9c92abf3092573ab8bece366ad0a4decd026fd25
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-hanmmer.us.txt
+    segments:
+      - [0, c, hanmmer]
+      - [0x87C, data, hanmmer]
+  - name: heart1
+    disk_path: disks/us/MAGIC/HEART1.BIN
+    sha1: ac511ea852847ecb8e418d93e32f66444634371d
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-heart1.us.txt
+    segments:
+      - [0, c, heart1]
+      - [0x1608, tim, heart1_texture]
+      - [0x30B0, data, heart1]
+  - name: ito
+    disk_path: disks/us/MAGIC/ITO.BIN
+    sha1: 6b18288383c2b736c8daf86261c2b77623733477
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-ito.us.txt
+    segments:
+      - [0, c, ito]
+      - [0xE70, tim, ito_texture]
+      - [0x4EB0, data, ito]
+      - [0x50D8, tim, ito_texture2]
+      - [0x5518, data, ito_5518]
+  - name: joker1
+    disk_path: disks/us/MAGIC/JOKER1.BIN
+    sha1: 60ec4f9bbde6f7a72640279fb2d47e9856c38d35
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-joker1.us.txt
+    segments:
+      - [0, c, joker1]
+      - [0x140C, tim, joker1_texture]
+      - [0x2EB4, data, joker1]
+      - [0x664C, tim, joker1_texture2]
+      - [0x797C, data, joker1_797C]
+  - name: kusai
+    disk_path: disks/us/MAGIC/KUSAI.BIN
+    sha1: 170230ed864f65ecd30ba2c726f5c253a92f2031
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-kusai.us.txt
+    segments:
+      - [0, c, kusai]
+      - [0x584, tim, kusai_texture]
+      - [0x65C4, data, kusai]
+  - name: laser2
+    disk_path: disks/us/MAGIC/LASER2.BIN
+    sha1: 4c3ce0a5467dd0698ec705f05a5b484c7731d245
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    migrate_rodata_to_functions: true
+    symbol_addrs_path:
+      - config/symbols.magic-laser2.us.txt
+    segments:
+      - [0, .rodata, laser2]
+      - [0x10, c, laser2]
+      - [0xEE0, tim, laser2_texture]
+      - [0x2F20, data, laser2]
+  - name: magma
+    disk_path: disks/us/MAGIC/MAGMA.BIN
+    sha1: c92a2b7fe2e06d46d19930e4cea50db4259045d4
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-magma.us.txt
+    segments:
+      - [0, c, magma]
+      - [0x8A0, tim, magma_texture]
+      - [0xD60, data, magma]
+  - name: magma2
+    disk_path: disks/us/MAGIC/MAGMA2.BIN
+    sha1: caa9000ba7e7696838665352a8b38e3d90121a35
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-magma2.us.txt
+    segments:
+      - [0, c, magma2]
+      - [0x80C, tim, magma2_texture]
+      - [0xCCC, data, magma2]
+  - name: mdance
+    disk_path: disks/us/MAGIC/MDANCE.BIN
+    sha1: 9fba09e182850a394118519a2083eb6c3eedb346
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-mdance.us.txt
+    segments:
+      - [0, c, mdance]
+      - [0x7C8, data, mdance]
+      - [0x4A18, tim, mdance_texture]
+      - [0x6278, data, mdance_6278]
+  - name: mgbeam
+    disk_path: disks/us/MAGIC/MGBEAM.BIN
+    sha1: c6fbad6db9fda9ed008af8b5fa3213b6c52d8c64
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-mgbeam.us.txt
+    segments:
+      - [0, c, mgbeam]
+      - [0xA30, data, mgbeam]
+      - [0xB14, tim, mgbeam_texture]
+      - [0x1B54, data, mgbeam_1B54]
+      - [0x1C1C, tim, mgbeam_texture2]
+      - [0x3C5C, data, mgbeam_3C5C]
+  - name: minimam
+    disk_path: disks/us/MAGIC/MINIMAM.BIN
+    sha1: f2ec8681e080b3f24c48b34e5f92c37b2c8c1aa9
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-minimam.us.txt
+    segments:
+      - [0, c, minimam]
+      - [0x5B8, tim, minimam_texture]
+      - [0x45F8, data, minimam]
+  - name: onsen
+    disk_path: disks/us/MAGIC/ONSEN.BIN
+    sha1: 561db1c442548e8a1c957a2b9d7a4d1bf77f11f8
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-onsen.us.txt
+    segments:
+      - [0, c, onsen]
+      - [0x84C, tim, onsen_texture]
+      - [0xD0C, data, onsen]
+  - name: punch
+    disk_path: disks/us/MAGIC/PUNCH.BIN
+    sha1: 87cabe5876f9d32dd4dee1da21551386ff1d815a
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    migrate_rodata_to_functions: true
+    symbol_addrs_path:
+      - config/symbols.magic-punch.us.txt
+    segments:
+      - [0, .rodata, punch]
+      - [0x10, c, punch]
+      - [0x8E4, data, punch]
+  - name: ranto
+    disk_path: disks/us/MAGIC/RANTO.BIN
+    sha1: d3dc6902b94951829b1b45c414589ea9f39beb0c
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-ranto.us.txt
+    segments:
+      - [0, c, ranto]
+      - [0x830, tim, ranto_texture]
+      - [0x6870, data, ranto]
+  - name: search
+    disk_path: disks/us/MAGIC/SEARCH.BIN
+    sha1: 11aa1c52cdcc152cc1ffe50890b999d9c5810391
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    migrate_rodata_to_functions: true
+    symbol_addrs_path:
+      - config/symbols.magic-search.us.txt
+    segments:
+      - [0, .rodata, search]
+      - [0x20, c, search]
+      - [0x954, tim, search_texture]
+      - [0x4994, data, search]
+  - name: seed
+    disk_path: disks/us/MAGIC/SEED.BIN
+    sha1: bf4347048c70a08c10379f58a873902af21526ca
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-seed.us.txt
+    segments:
+      - [0, c, seed]
+      - [0x97C, data, seed]
+      - [0xCC4, tim, seed_texture]
+      - [0x1D04, tim, seed_texture2]
+      - [0x2D44, tim, seed_texture3]
+      - [0x3D84, data, seed_3D84]
+  - name: shinra
+    disk_path: disks/us/MAGIC/SHINRA.BIN
+    sha1: d0383636030a8569028ab86fcdc1ac498a2c1c8f
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-shinra.us.txt
+    segments:
+      - [0, c, shinra]
+      - [0x9F0, tim, shinra_texture]
+      - [0x89B0, data, shinra]
+  - name: spade1
+    disk_path: disks/us/MAGIC/SPADE1.BIN
+    sha1: 92acef515a0ab3ec16edf6e4773707bd2cf32dd4
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-spade1.us.txt
+    segments:
+      - [0, c, spade1]
+      - [0x1258, tim, spade1_texture]
+      - [0x2D00, data, spade1]
+  - name: spade2
+    disk_path: disks/us/MAGIC/SPADE2.BIN
+    sha1: 84e546ae05187cac428339624ab0644d860c3359
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-spade2.us.txt
+    segments:
+      - [0, c, spade2]
+      - [0x160C, tim, spade2_texture]
+      - [0x319C, data, spade2]
+  - name: sting
+    disk_path: disks/us/MAGIC/STING.BIN
+    sha1: 6829e7e2a54295488d52597fbc48994c1416ec2b
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    migrate_rodata_to_functions: true
+    symbol_addrs_path:
+      - config/symbols.magic-sting.us.txt
+    segments:
+      - [0, .rodata, sting]
+      - [0x40, c, sting]
+      - [0x485C, tim, sting_texture]
+      - [0x1497C, data, sting]
+  - name: stop
+    disk_path: disks/us/MAGIC/STOP.BIN
+    sha1: f8ad82dea1f8d4f932e6e34f9ddebef218fd18b1
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-stop.us.txt
+    segments:
+      - [0, c, stop]
+      - [0xE54, tim, stop_texture]
+      - [0x2E94, data, stop]
+  - name: sumi
+    disk_path: disks/us/MAGIC/SUMI.BIN
+    sha1: 73e61e0dbaf516edf4eb4334818a8dda5cbc2045
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-sumi.us.txt
+    segments:
+      - [0, c, sumi]
+      - [0xC3C, tim, sumi_texture]
+      - [0x4CBC, data, sumi]
+  - name: tan
+    disk_path: disks/us/MAGIC/TAN.BIN
+    sha1: 4f8da2be3a105355333e33184ef581a441bf541d
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-tan.us.txt
+    segments:
+      - [0, c, tan]
+      - [0x6C8, data, tan]
+      - [0x6E8, tim, tan_texture]
+      - [0xF28, data, tan_F28]
+      - [0xFF0, tim, tan_texture2]
+      - [0x2030, data, tan_2030]
+  - name: toboe
+    disk_path: disks/us/MAGIC/TOBOE.BIN
+    sha1: 64f40da90313ba7aec87b9e95eeebeceb7212dbb
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-toboe.us.txt
+    segments:
+      - [0, c, toboe]
+      - [0x89C, tim, toboe_texture]
+      - [0x10DC, data, toboe]
+  - name: todo
+    disk_path: disks/us/MAGIC/TODO.BIN
+    sha1: f37720820925fbfdc69a76d7c2f278316e61c1a2
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-todo.us.txt
+    segments:
+      - [0, c, todo]
+      - [0x58C, tim, todo_texture]
+      - [0x65CC, data, todo]
+  - name: tsol
+    disk_path: disks/us/MAGIC/TSOL.BIN
+    sha1: 84ab058b30c546aec806fca54b23235656c04982
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-tsol.us.txt
+    segments:
+      - [0, c, tsol]
+      - [0x760, data, tsol]
+  - name: utagoe
+    disk_path: disks/us/MAGIC/UTAGOE.BIN
+    sha1: 4638f3816267068144278305fa423b49bd29c00b
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-utagoe.us.txt
+    segments:
+      - [0, c, utagoe]
+      - [0x794, tim, utagoe_texture]
+      - [0x47D4, data, utagoe]
+  - name: wpea
+    disk_path: disks/us/MAGIC/WPEA.BIN
+    sha1: a590df740dce3d8578753c9036068aef2416a84c
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-wpea.us.txt
+    segments:
+      - [0, c, wpea]
+      - [0x1438, data, wpea]
+  - name: wpke
+    disk_path: disks/us/MAGIC/WPKE.BIN
+    sha1: 4dd90525e624475f2d5871b8425cdeeeb469963e
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-wpke.us.txt
+    segments:
+      - [0, c, wpke]
+      - [0xEB8, data, wpke]
+  - name: comet
+    disk_path: disks/us/MAGIC/COMET.BIN
+    sha1: 66f577e61c4ae0c8687b5cb1ef7018596f92b166
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-comet.us.txt
+    segments:
+      - [0, c, comet]
+      - [0x13E8, tim, comet_texture]
+      - [0x214C8, data, comet]
+  - name: cometeo
+    disk_path: disks/us/MAGIC/COMETEO.BIN
+    sha1: b3ac68c3f3fccec56b4c05a44080dcd95944aed8
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-cometeo.us.txt
+    segments:
+      - [0, c, cometeo]
+      - [0x154C, tim, cometeo_texture]
+      - [0x2162C, data, cometeo]
+  - name: death
+    disk_path: disks/us/MAGIC/DEATH.BIN
+    sha1: f41159ed7f28ac49d4b77e9c79bb60beea2c0bf0
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-death.us.txt
+    segments:
+      - [0, c, death]
+      - [0x3248, tim, death_texture]
+      - [0x9288, data, death]
+      - [0xD3DC, tim, death_texture2]
+      - [0xE614, data, death_E614]
+  - name: dethfo
+    disk_path: disks/us/MAGIC/DETHFO.BIN
+    sha1: bd6720706423ee3deb65bf8a08ca62cc3d14fba3
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-dethfo.us.txt
+    segments:
+      - [0, c, dethfo]
+      - [0xB5C, tim, dethfo_texture]
+      - [0x7920, data, dethfo]
+  - name: dethper
+    disk_path: disks/us/MAGIC/DETHPER.BIN
+    sha1: b31f39f6ba049cb6677241c4a072d90fd4f0af99
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-dethper.us.txt
+    segments:
+      - [0, c, dethper]
+      - [0x1DE4, tim, dethper_texture]
+      - [0x6004, data, dethper]
+  - name: elecball
+    disk_path: disks/us/MAGIC/ELECBALL.BIN
+    sha1: 4ea9ff2da2be1caa261df52ee019ae989371ba9b
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-elecball.us.txt
+    segments:
+      - [0, c, elecball]
+      - [0xF18, tim, elecball_texture]
+      - [0x20FF8, data, elecball]
+  - name: freeze
+    disk_path: disks/us/MAGIC/FREEZE.BIN
+    sha1: 739e7567482a160672a64116dab5bc7f399b9bdd
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-freeze.us.txt
+    segments:
+      - [0, c, freeze]
+      - [0x1840, tim, freeze_texture]
+      - [0x21900, data, freeze]
+  - name: geki1
+    disk_path: disks/us/MAGIC/GEKI1.BIN
+    sha1: e4000be1927a18a5d473f3d10a4f3b39e93ef738
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-geki1.us.txt
+    segments:
+      - [0, c, geki1]
+      - [0xEF4, tim, geki1_texture]
+      - [0xCF74, data, geki1]
+  - name: goblinp
+    disk_path: disks/us/MAGIC/GOBLINP.BIN
+    sha1: d790cf12a108238a3c11d7e3f470489861f3d45b
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-goblinp.us.txt
+    segments:
+      - [0, c, goblinp]
+      - [0xF38, tim, goblinp_texture]
+      - [0x9F98, data, goblinp]
+  - name: gravide
+    disk_path: disks/us/MAGIC/GRAVIDE.BIN
+    sha1: f69f606e8c8dd3442a826cec6a8aa0e34ff56169
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-gravide.us.txt
+    segments:
+      - [0, c, gravide]
+      - [0x7A0, tim, gravide_texture]
+      - [0x20860, data, gravide]
+  - name: graviga1
+    disk_path: disks/us/MAGIC/GRAVIGA1.BIN
+    sha1: 0d4a2541e2c811f93111ad701eccf8fa7b96769a
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-graviga1.us.txt
+    segments:
+      - [0, c, graviga1]
+      - [0x14F4, tim, graviga1_texture]
+      - [0x215D4, data, graviga1]
+  - name: graviga2
+    disk_path: disks/us/MAGIC/GRAVIGA2.BIN
+    sha1: 9da8339d3ac0a6e0cbcd2a27d70525c56568b6d7
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-graviga2.us.txt
+    segments:
+      - [0, c, graviga2]
+      - [0x1DF0, tim, graviga2_texture]
+      - [0x21EB0, data, graviga2]
+  - name: gravira
+    disk_path: disks/us/MAGIC/GRAVIRA.BIN
+    sha1: 4f4165fddcdbf48e39fb013ac73d2ff61c5e0718
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-gravira.us.txt
+    segments:
+      - [0, c, gravira]
+      - [0xC80, tim, gravira_texture]
+      - [0x20D60, data, gravira]
+  - name: grenade
+    disk_path: disks/us/MAGIC/GRENADE.BIN
+    sha1: d7d3c45034b15ccf61cf78769589bb4574aac7f5
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-grenade.us.txt
+    segments:
+      - [0, c, grenade]
+      - [0xFDC, data, grenade]
+      - [0x1E44, tim, grenade_texture]
+      - [0x21EC4, data, grenade_21EC4]
+  - name: hatena
+    disk_path: disks/us/MAGIC/HATENA.BIN
+    sha1: 324d68f47bbf125ce1fff8fcd08c800f47430357
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-hatena.us.txt
+    segments:
+      - [0, c, hatena]
+      - [0x1128, tim, hatena_texture]
+      - [0xA188, data, hatena]
+  - name: heist
+    disk_path: disks/us/MAGIC/HEIST.BIN
+    sha1: ca13bec1287a04b63b44382ac005fcefb61d6863
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-heist.us.txt
+    segments:
+      - [0, c, heist]
+      - [0x1208, tim, heist_texture]
+      - [0x9288, data, heist]
+  - name: hikari
+    disk_path: disks/us/MAGIC/HIKARI.BIN
+    sha1: 37131d4f138d6ec48dd90aab6e40ad8039873538
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-hikari.us.txt
+    segments:
+      - [0, c, hikari]
+      - [0x72C, tim, hikari_texture]
+      - [0x476C, data, hikari]
+      - [0x4804, tim, hikari_texture2]
+      - [0x8844, data, hikari_8844]
+  - name: hikari2
+    disk_path: disks/us/MAGIC/HIKARI2.BIN
+    sha1: 5b5d2cbf47408af9c01cda011172649b3ecf59ca
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-hikari2.us.txt
+    segments:
+      - [0, c, hikari2]
+      - [0x8E8, tim, hikari2_texture]
+      - [0x4928, data, hikari2]
+      - [0x49C0, tim, hikari2_texture2]
+      - [0x8A00, data, hikari2_8A00]
+  - name: hikari3
+    disk_path: disks/us/MAGIC/HIKARI3.BIN
+    sha1: 9c541c2e30e2fa5eca482081d46168bf97d7852d
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-hikari3.us.txt
+    segments:
+      - [0, c, hikari3]
+      - [0x8A8, tim, hikari3_texture]
+      - [0x48E8, data, hikari3]
+      - [0x4980, tim, hikari3_texture2]
+      - [0x89C0, data, hikari3_89C0]
+  - name: jibaku1
+    disk_path: disks/us/MAGIC/JIBAKU1.BIN
+    sha1: eb1b5e288df837a3e8a656bc8de5138bc94a02bd
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-jibaku1.us.txt
+    segments:
+      - [0, c, jibaku1]
+      - [0x3B4, tim, jibaku1_texture]
+      - [0x83F4, data, jibaku1]
+  - name: kaeru
+    disk_path: disks/us/MAGIC/KAERU.BIN
+    sha1: b27805693a8629e6f74ac74bbb9ecd4e40042874
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-kaeru.us.txt
+    segments:
+      - [0, c, kaeru]
+      - [0xDDC, tim, kaeru_texture]
+      - [0xCE3C, data, kaeru]
+  - name: konoha
+    disk_path: disks/us/MAGIC/KONOHA.BIN
+    sha1: 41beb20166f0f2330f2d649c0b980fd302eaed47
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-konoha.us.txt
+    segments:
+      - [0, c, konoha]
+      - [0x7DC, tim, konoha_texture]
+      - [0xD8BC, data, konoha]
+  - name: mod
+    disk_path: disks/us/MAGIC/MOD.BIN
+    sha1: ce5d90c2c5eacf76ac22ff37f2889242b82278b8
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-mod.us.txt
+    segments:
+      - [0, c, mod]
+      - [0x13BC, tim, mod_texture]
+      - [0x503C, data, mod]
+  - name: q_ketsu
+    disk_path: disks/us/MAGIC/Q_KETSU.BIN
+    sha1: 66cda108823bda268f71222de2e8aedb1f55faa7
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    migrate_rodata_to_functions: true
+    symbol_addrs_path:
+      - config/symbols.magic-q_ketsu.us.txt
+    segments:
+      - [0, .rodata, q_ketsu]
+      - [0x10, c, q_ketsu]
+      - [0x10A4, tim, q_ketsu_texture]
+      - [0xD644, data, q_ketsu]
+  - name: q_shu
+    disk_path: disks/us/MAGIC/Q_SHU.BIN
+    sha1: e180f519db423f6eb419203f59abe619f88b5c11
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    migrate_rodata_to_functions: true
+    symbol_addrs_path:
+      - config/symbols.magic-q_shu.us.txt
+    segments:
+      - [0, .rodata, q_shu]
+      - [0x10, c, q_shu]
+      - [0x10A4, tim, q_shu_texture]
+      - [0xD644, data, q_shu]
+  - name: queik
+    disk_path: disks/us/MAGIC/QUEIK.BIN
+    sha1: 3ea159eccccee88f18ead87f4066b62a2a331e8b
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-queik.us.txt
+    segments:
+      - [0, c, queik]
+      - [0x3CC, tim, queik_texture]
+      - [0x840C, data, queik]
+  - name: reazer
+    disk_path: disks/us/MAGIC/REAZER.BIN
+    sha1: 3800398ef3f42a242842b14afe42b22308bd89d4
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    migrate_rodata_to_functions: true
+    symbol_addrs_path:
+      - config/symbols.magic-reazer.us.txt
+    segments:
+      - [0, .rodata, reazer]
+      - [0x34, c, reazer]
+      - [0x2090, tim, reazer_texture]
+      - [0xA0F0, data, reazer]
+  - name: sailess
+    disk_path: disks/us/MAGIC/SAILESS.BIN
+    sha1: 0d6c1fe797a9ff50924fb81550a9b77e9d15f5b7
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-sailess.us.txt
+    segments:
+      - [0, c, sailess]
+      - [0x498, tim, sailess_texture]
+      - [0x84D8, data, sailess]
+  - name: seija
+    disk_path: disks/us/MAGIC/SEIJA.BIN
+    sha1: 2d2f472d6b6f030b2c6308d41c9c3e789cc5e158
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-seija.us.txt
+    segments:
+      - [0, c, seija]
+      - [0xDE8, tim, seija_texture]
+      - [0x12F08, data, seija]
+  - name: sldfang
+    disk_path: disks/us/MAGIC/SLDFANG.BIN
+    sha1: a65cec197495439843b1ce3bc08daae205ff1808
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-sldfang.us.txt
+    segments:
+      - [0, c, sldfang]
+      - [0x3118, tim, sldfang_texture]
+      - [0x9178, data, sldfang]
+  - name: slipl
+    disk_path: disks/us/MAGIC/SLIPL.BIN
+    sha1: 9174790a54b0713f6d8ebc2a22b45d2d9de8ae0c
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-slipl.us.txt
+    segments:
+      - [0, c, slipl]
+      - [0x8C0, tim, slipl_texture]
+      - [0x8960, data, slipl]
+  - name: suna
+    disk_path: disks/us/MAGIC/SUNA.BIN
+    sha1: ff613af747839455d92d0bcc2d445cb2e83ac4c0
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-suna.us.txt
+    segments:
+      - [0, c, suna]
+      - [0xE04, data, suna]
+      - [0x1248, tim, suna_texture]
+      - [0x9288, tim, suna_texture2]
+      - [0xA2C8, data, suna_A2C8]
+  - name: thundg1
+    disk_path: disks/us/MAGIC/THUNDG1.BIN
+    sha1: 0b494847afc4c092c7f248a101e31cadf6af12dd
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    migrate_rodata_to_functions: true
+    symbol_addrs_path:
+      - config/symbols.magic-thundg1.us.txt
+    segments:
+      - [0, .rodata, thundg1]
+      - [0xC, c, thundg1]
+      - [0xF80, tim, thundg1_texture]
+      - [0x21060, data, thundg1]
+  - name: thundg2
+    disk_path: disks/us/MAGIC/THUNDG2.BIN
+    sha1: 723e60caad8a8c0c3d532b886c652243334c7150
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    migrate_rodata_to_functions: true
+    symbol_addrs_path:
+      - config/symbols.magic-thundg2.us.txt
+    segments:
+      - [0, .rodata, thundg2]
+      - [0xC, c, thundg2]
+      - [0xFDC, tim, thundg2_texture]
+      - [0x2109C, data, thundg2]
+  - name: titan
+    disk_path: disks/us/MAGIC/TITAN.BIN
+    sha1: 5b14d04685807e1c35519c6fb323de7c6dec4b3e
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    migrate_rodata_to_functions: true
+    symbol_addrs_path:
+      - config/symbols.magic-titan.us.txt
+    segments:
+      - [0, .rodata, titan]
+      - [0x40, c, titan]
+      - [0x5468, tim, titan_texture]
+      - [0xD4A8, data, titan]
+  - name: wpba
+    disk_path: disks/us/MAGIC/WPBA.BIN
+    sha1: abf1225d14c9312d18a84c673c5b91d0c4e76a12
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-wpba.us.txt
+    segments:
+      - [0, c, wpba]
+      - [0x158C, data, wpba]
+  - name: wpbi
+    disk_path: disks/us/MAGIC/WPBI.BIN
+    sha1: cfcbcbf02a6fd6b0911ab36e0953ab415d3a5fe6
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-wpbi.us.txt
+    segments:
+      - [0, c, wpbi]
+      - [0xE90, data, wpbi]
+  - name: wpcu
+    disk_path: disks/us/MAGIC/WPCU.BIN
+    sha1: b748ece29c74de8ce4e9576a076b5601b39cfdc5
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-wpcu.us.txt
+    segments:
+      - [0, c, wpcu]
+      - [0xE0C, data, wpcu]
+  - name: wpsi
+    disk_path: disks/us/MAGIC/WPSI.BIN
+    sha1: 0ac5306782f9440ff33230607844ecde75fe786c
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-wpsi.us.txt
+    segments:
+      - [0, c, wpsi]
+      - [0x2564, data, wpsi]
+  - name: wpyu
+    disk_path: disks/us/MAGIC/WPYU.BIN
+    sha1: 911e29534f3c648c60803b0b0301dc909b849eff
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-wpyu.us.txt
+    segments:
+      - [0, c, wpyu]
+      - [0x265C, data, wpyu]
+  - name: altema
+    disk_path: disks/us/MAGIC/ALTEMA.BIN
+    sha1: 6c124ded078a7c344cf0e25fa313c6f8f5de95a3
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-altema.us.txt
+    segments:
+      - [0, c, altema]
+      - [0xF54, tim, altema_texture]
+      - [0x11074, data, altema]
+  - name: aqua
+    disk_path: disks/us/MAGIC/AQUA.BIN
+    sha1: 943f76e2bc5ee965cd6ae3aa146caa3f5159f9a0
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-aqua.us.txt
+    segments:
+      - [0, c, aqua]
+      - [0x720, tim, aqua_texture]
+      - [0x10840, data, aqua]
+  - name: beam
+    disk_path: disks/us/MAGIC/BEAM.BIN
+    sha1: 41e8f8086c34de134da8dd21c2b70516384ef3b2
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-beam.us.txt
+    segments:
+      - [0, c, beam]
+      - [0x1630, tim, beam_texture]
+      - [0x157D0, data, beam]
+  - name: beast
+    disk_path: disks/us/MAGIC/BEAST.BIN
+    sha1: 4f55a36895133e5db1d13d573c3b4d7c44ca6282
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-beast.us.txt
+    segments:
+      - [0, c, beast]
+      - [0x1488, tim, beast_texture]
+      - [0x115A8, data, beast]
+  - name: beata
+    disk_path: disks/us/MAGIC/BEATA.BIN
+    sha1: 8c9c56b3ddccd649b03bd189c230e9eb372f395f
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-beata.us.txt
+    segments:
+      - [0, c, beata]
+      - [0x121C, tim, beata_texture]
+      - [0x1133C, data, beata]
+  - name: brizag
+    disk_path: disks/us/MAGIC/BRIZAG.BIN
+    sha1: ee981122806384cc6e2820264b1681c8264c59ec
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-brizag.us.txt
+    segments:
+      - [0, c, brizag]
+      - [0x32C8, tim, brizag_texture]
+      - [0xF388, data, brizag]
+  - name: cbreath
+    disk_path: disks/us/MAGIC/CBREATH.BIN
+    sha1: f083751f9bb87ec931af7197cd04042e003a677f
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    migrate_rodata_to_functions: true
+    symbol_addrs_path:
+      - config/symbols.magic-cbreath.us.txt
+    segments:
+      - [0, .rodata, cbreath]
+      - [0x20, c, cbreath]
+      - [0xFC8, data, cbreath]
+      - [0x18B0, tim, cbreath_texture]
+      - [0x11910, data, cbreath_11910]
+  - name: conf
+    disk_path: disks/us/MAGIC/CONF.BIN
+    sha1: 65af739055c1756dfaa738ab039219d5d39cabb7
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    migrate_rodata_to_functions: true
+    symbol_addrs_path:
+      - config/symbols.magic-conf.us.txt
+    segments:
+      - [0, .rodata, conf]
+      - [0x2C, c, conf]
+      - [0x26C0, tim, conf_texture]
+      - [0xB720, data, conf]
+      - [0xF3F4, tim, conf_texture2]
+      - [0x17434, data, conf_17434]
+  - name: dia1
+    disk_path: disks/us/MAGIC/DIA1.BIN
+    sha1: 2c105f2b51d4457987ee38949d004560cf86540f
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-dia1.us.txt
+    segments:
+      - [0, c, dia1]
+      - [0x1F24, tim, dia1_texture]
+      - [0x16BA4, data, dia1]
+  - name: dokueki
+    disk_path: disks/us/MAGIC/DOKUEKI.BIN
+    sha1: 280e6ca6bb4f9622de66a04f4b3fb247c2191073
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-dokueki.us.txt
+    segments:
+      - [0, c, dokueki]
+      - [0x8DC, tim, dokueki_texture]
+      - [0x1093C, data, dokueki]
+  - name: dokufuki
+    disk_path: disks/us/MAGIC/DOKUFUKI.BIN
+    sha1: 1f68cf7a822c553589833bb6bad34ee2a66df6a9
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-dokufuki.us.txt
+    segments:
+      - [0, c, dokufuki]
+      - [0xA20, tim, dokufuki_texture]
+      - [0x18AA0, data, dokufuki]
+  - name: dragonn
+    disk_path: disks/us/MAGIC/DRAGONN.BIN
+    sha1: a173672ec5e715d8ccee3864d16cb818c75cdd0f
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-dragonn.us.txt
+    segments:
+      - [0, c, dragonn]
+      - [0xB20, tim, dragonn_texture]
+      - [0x10C40, data, dragonn]
+  - name: dynamite
+    disk_path: disks/us/MAGIC/DYNAMITE.BIN
+    sha1: 238526f6aa4dafe195a20b0c2d0f1afa81809c2e
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-dynamite.us.txt
+    segments:
+      - [0, c, dynamite]
+      - [0x1484, tim, dynamite_texture]
+      - [0x11424, data, dynamite]
+  - name: faiga2
+    disk_path: disks/us/MAGIC/FAIGA2.BIN
+    sha1: 3933e17378960c7c31b427e3132c9947a2c0666c
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    migrate_rodata_to_functions: true
+    symbol_addrs_path:
+      - config/symbols.magic-faiga2.us.txt
+    segments:
+      - [0, .rodata, faiga2]
+      - [0x30, c, faiga2]
+      - [0x1808, tim, faiga2_texture]
+      - [0x11928, data, faiga2]
+  - name: gaisei
+    disk_path: disks/us/MAGIC/GAISEI.BIN
+    sha1: 4d8f76cb5905f8819c6b8e60d9a3dbbce050323c
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-gaisei.us.txt
+    segments:
+      - [0, c, gaisei]
+      - [0x334C, tim, gaisei_texture]
+      - [0xABEC, data, gaisei]
+  - name: garyu
+    disk_path: disks/us/MAGIC/GARYU.BIN
+    sha1: 324df43ebe8c430b31b2263164e9582fab6baec8
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-garyu.us.txt
+    segments:
+      - [0, c, garyu]
+      - [0x381C, tim, garyu_texture]
+      - [0x2387C, data, garyu]
+  - name: gesui
+    disk_path: disks/us/MAGIC/GESUI.BIN
+    sha1: 3f92fcc69223eed7b2a60babaccc0dc5bdcd6c5b
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-gesui.us.txt
+    segments:
+      - [0, c, gesui]
+      - [0xE9C, tim, gesui_texture]
+      - [0x10EFC, data, gesui]
+  - name: gospel
+    disk_path: disks/us/MAGIC/GOSPEL.BIN
+    sha1: 252325f7563ff0282f3298bb799cde6940f5312e
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    migrate_rodata_to_functions: true
+    symbol_addrs_path:
+      - config/symbols.magic-gospel.us.txt
+    segments:
+      - [0, .rodata, gospel]
+      - [0x48, c, gospel]
+      - [0x3A84, tim, gospel_texture]
+      - [0x23AE4, data, gospel]
+  - name: heatbu
+    disk_path: disks/us/MAGIC/HEATBU.BIN
+    sha1: 795fde8098501b126a71df79a6c3f35661d119c0
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-heatbu.us.txt
+    segments:
+      - [0, c, heatbu]
+      - [0x774, tim, heatbu_texture]
+      - [0x10894, data, heatbu]
+  - name: jibasiri
+    disk_path: disks/us/MAGIC/JIBASIRI.BIN
+    sha1: 4a6482e560807eef8dd990f8137489b947d28a1f
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-jibasiri.us.txt
+    segments:
+      - [0, c, jibasiri]
+      - [0x1100, tim, jibasiri_texture]
+      - [0x111A0, data, jibasiri]
+  - name: joker2
+    disk_path: disks/us/MAGIC/JOKER2.BIN
+    sha1: 1cdbf03b1929e721de66314d5630cd5832de96c0
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-joker2.us.txt
+    segments:
+      - [0, c, joker2]
+      - [0x1F6C, tim, joker2_texture]
+      - [0xFDEC, data, joker2]
+  - name: kien
+    disk_path: disks/us/MAGIC/KIEN.BIN
+    sha1: 8ca7bc60b0e973a07bf5bdabd7e43fbe5d224518
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-kien.us.txt
+    segments:
+      - [0, c, kien]
+      - [0x9C4, tim, kien_texture]
+      - [0x10A24, data, kien]
+  - name: magikal
+    disk_path: disks/us/MAGIC/MAGIKAL.BIN
+    sha1: fa9287a699ef7bc16868916be771331b20a0e441
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-magikal.us.txt
+    segments:
+      - [0, c, magikal]
+      - [0x734, tim, magikal_texture]
+      - [0x10854, data, magikal]
+  - name: matra
+    disk_path: disks/us/MAGIC/MATRA.BIN
+    sha1: 58bae61ce82bfd2760b83ded0d861c81270dc7d0
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    migrate_rodata_to_functions: true
+    symbol_addrs_path:
+      - config/symbols.magic-matra.us.txt
+    segments:
+      - [0, .rodata, matra]
+      - [0x1C, c, matra]
+      - [0x20D4, tim, matra_texture]
+      - [0x8114, data, matra]
+  - name: meikyo
+    disk_path: disks/us/MAGIC/MEIKYO.BIN
+    sha1: 8b0d1bb22108f0f667aa1d2ef66d6802147dfe57
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-meikyo.us.txt
+    segments:
+      - [0, c, meikyo]
+      - [0xB28, tim, meikyo_texture]
+      - [0x10B88, data, meikyo]
+  - name: mizu
+    disk_path: disks/us/MAGIC/MIZU.BIN
+    sha1: d7da5b76f03d6de5e27490f7a987449a6e2ac7ca
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-mizu.us.txt
+    segments:
+      - [0, c, mizu]
+      - [0xB54, tim, mizu_texture]
+      - [0x10BB4, data, mizu]
+  - name: mytyg
+    disk_path: disks/us/MAGIC/MYTYG.BIN
+    sha1: 0dcb830b5fdb5054d6025ff09dab58e53bc78f86
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-mytyg.us.txt
+    segments:
+      - [0, c, mytyg]
+      - [0xADC, tim, mytyg_texture]
+      - [0x10BFC, data, mytyg]
+  - name: night
+    disk_path: disks/us/MAGIC/NIGHT.BIN
+    sha1: fb95437130f2064435d7406a5e69ba5b807c9b60
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-night.us.txt
+    segments:
+      - [0, c, night]
+      - [0x25F4, tim, night_texture]
+      - [0x126B4, data, night]
+  - name: nonoshi
+    disk_path: disks/us/MAGIC/NONOSHI.BIN
+    sha1: 2c5ee6bc5a7c7d07e9ff9df39ec18a28f5b9c957
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-nonoshi.us.txt
+    segments:
+      - [0, c, nonoshi]
+      - [0x2484, tim, nonoshi_texture]
+      - [0x124E4, data, nonoshi]
+  - name: otsunami
+    disk_path: disks/us/MAGIC/OTSUNAMI.BIN
+    sha1: ac522b10b7bc63f7dafa4171d6a979aa33052c15
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-otsunami.us.txt
+    segments:
+      - [0, c, otsunami]
+      - [0xD20, tim, otsunami_texture]
+      - [0x10D80, data, otsunami]
+  - name: queir
+    disk_path: disks/us/MAGIC/QUEIR.BIN
+    sha1: 6d3f84af6ffea3062bd325283aacd81921f32865
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    migrate_rodata_to_functions: true
+    symbol_addrs_path:
+      - config/symbols.magic-queir.us.txt
+    segments:
+      - [0, .rodata, queir]
+      - [0x20, c, queir]
+      - [0x2E48, tim, queir_texture]
+      - [0x12EE8, data, queir]
+  - name: raise
+    disk_path: disks/us/MAGIC/RAISE.BIN
+    sha1: 08160c9cef7e446aa4f176631cee70e35f950d73
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-raise.us.txt
+    segments:
+      - [0, c, raise]
+      - [0x2084, tim, raise_texture]
+      - [0x80E4, data, raise]
+      - [0xBABC, tim, raise_texture2]
+      - [0x13CDC, data, raise_13CDC]
+  - name: rakuseki
+    disk_path: disks/us/MAGIC/RAKUSEKI.BIN
+    sha1: 3fa3c0c34358c86011e070ed265cb9ef99c76bd8
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    migrate_rodata_to_functions: true
+    symbol_addrs_path:
+      - config/symbols.magic-rakuseki.us.txt
+    segments:
+      - [0, .rodata, rakuseki]
+      - [0x20, c, rakuseki]
+      - [0x10C4, data, rakuseki]
+      - [0x2604, tim, rakuseki_texture]
+      - [0x126A4, data, rakuseki_126A4]
+  - name: renbaku
+    disk_path: disks/us/MAGIC/RENBAKU.BIN
+    sha1: 128f36c2727f680625a8a605cddb7969ca6baefc
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-renbaku.us.txt
+    segments:
+      - [0, c, renbaku]
+      - [0x948, tim, renbaku_texture]
+      - [0x10988, data, renbaku]
+  - name: seald
+    disk_path: disks/us/MAGIC/SEALD.BIN
+    sha1: ab57f3d549e8adb76acb990c528b565cb652592e
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-seald.us.txt
+    segments:
+      - [0, c, seald]
+      - [0xF64, tim, seald_texture]
+      - [0x11084, data, seald]
+  - name: shower
+    disk_path: disks/us/MAGIC/SHOWER.BIN
+    sha1: 293e449590ff6c933f2121372c309d6da2b08f5e
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-shower.us.txt
+    segments:
+      - [0, c, shower]
+      - [0xDC4, tim, shower_texture]
+      - [0x12E64, data, shower]
+  - name: toybox
+    disk_path: disks/us/MAGIC/TOYBOX.BIN
+    sha1: e40042a118564faf4351bee7b53125c0ad3f4366
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-toybox.us.txt
+    segments:
+      - [0, c, toybox]
+      - [0x1638, tim, toybox_texture]
+      - [0xA698, data, toybox]
+  - name: trainn
+    disk_path: disks/us/MAGIC/TRAINN.BIN
+    sha1: 884ebfc3171e6593600f47821929ba131d2c7981
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-trainn.us.txt
+    segments:
+      - [0, c, trainn]
+      - [0x6F0, tim, trainn_texture]
+      - [0x10810, data, trainn]
+  - name: wlaser
+    disk_path: disks/us/MAGIC/WLASER.BIN
+    sha1: 2c28acc51dc63c65c2a0a9f4046fe2bc4a8ed4eb
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-wlaser.us.txt
+    segments:
+      - [0, c, wlaser]
+      - [0x8B8, tim, wlaser_texture]
+      - [0x18938, data, wlaser]
+  - name: zenbaku
+    disk_path: disks/us/MAGIC/ZENBAKU.BIN
+    sha1: f636b9df34919718454aa531000d1a4db3c2034f
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-zenbaku.us.txt
+    segments:
+      - [0, c, zenbaku]
+      - [0x8E4, tim, zenbaku_texture]
+      - [0x10944, data, zenbaku]
+  - name: antlion
+    disk_path: disks/us/MAGIC/ANTLION.BIN
+    sha1: dc7a8ba3848156297d1d119d31f9bbb57578abfe
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    migrate_rodata_to_functions: true
+    symbol_addrs_path:
+      - config/symbols.magic-antlion.us.txt
+    segments:
+      - [0, .rodata, antlion]
+      - [0x40, c, antlion]
+      - [0x3DE4, tim, antlion_texture]
+      - [0x13F04, data, antlion]
+  - name: awa
+    disk_path: disks/us/MAGIC/AWA.BIN
+    sha1: d87fa93fa5acdf1f189e99d2ef461a1ce2e1b403
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-awa.us.txt
+    segments:
+      - [0, c, awa]
+      - [0x11DC, data, awa]
+      - [0x1620, tim, awa_texture]
+      - [0x196E0, data, awa_196E0]
+  - name: bioga1
+    disk_path: disks/us/MAGIC/BIOGA1.BIN
+    sha1: 1e807abafdcceb6906830375bb71b22ad4ce0eeb
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-bioga1.us.txt
+    segments:
+      - [0, c, bioga1]
+      - [0xDA4, tim, bioga1_texture]
+      - [0x20E84, data, bioga1]
+  - name: bioga2
+    disk_path: disks/us/MAGIC/BIOGA2.BIN
+    sha1: d5843585310a81a24db173c17ab9f8d2c2acadc8
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-bioga2.us.txt
+    segments:
+      - [0, c, bioga2]
+      - [0xB50, tim, bioga2_texture]
+      - [0x7BB0, tim, bioga2_texture2]
+      - [0x17CD0, data, bioga2]
+  - name: blaster
+    disk_path: disks/us/MAGIC/BLASTER.BIN
+    sha1: 639fc26e80f5a06821827a6a88a510f11e39ae04
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-blaster.us.txt
+    segments:
+      - [0, c, blaster]
+      - [0x1A58, tim, blaster_texture]
+      - [0x21B38, data, blaster]
+  - name: club1
+    disk_path: disks/us/MAGIC/CLUB1.BIN
+    sha1: 954e605f803585a034bd84f699ecbe71523d84b1
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-club1.us.txt
+    segments:
+      - [0, c, club1]
+      - [0x14E4, tim, club1_texture]
+      - [0x1CF64, data, club1]
+  - name: dia2
+    disk_path: disks/us/MAGIC/DIA2.BIN
+    sha1: 7e28f05627ae73d7cdf45a51e2d8465514217193
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-dia2.us.txt
+    segments:
+      - [0, c, dia2]
+      - [0x15B0, tim, dia2_texture]
+      - [0x1D230, data, dia2]
+  - name: faiga
+    disk_path: disks/us/MAGIC/FAIGA.BIN
+    sha1: 62bef1a4bb2c3e2a1bf727e5bd66788c425b07db
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    migrate_rodata_to_functions: true
+    symbol_addrs_path:
+      - config/symbols.magic-faiga.us.txt
+    segments:
+      - [0, .rodata, faiga]
+      - [0x30, c, faiga]
+      - [0xFC0, tim, faiga_texture]
+      - [0x19060, data, faiga]
+  - name: frog
+    disk_path: disks/us/MAGIC/FROG.BIN
+    sha1: 1a9ccf95f093e50a8b3d87fa62679e3493163147
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    migrate_rodata_to_functions: true
+    symbol_addrs_path:
+      - config/symbols.magic-frog.us.txt
+    segments:
+      - [0, .rodata, frog]
+      - [0x8, c, frog]
+      - [0x1EAC, tim, frog_texture]
+      - [0x19F8C, data, frog]
+  - name: harrier
+    disk_path: disks/us/MAGIC/HARRIER.BIN
+    sha1: a801959b7d9908f3a83e0c9d070491af6b4469c5
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-harrier.us.txt
+    segments:
+      - [0, c, harrier]
+      - [0xDD4, data, harrier]
+      - [0xF9C, tim, harrier_texture]
+      - [0x1901C, data, harrier_1901C]
+  - name: heart2
+    disk_path: disks/us/MAGIC/HEART2.BIN
+    sha1: 8d0ec5f3366b73a15370a5b539e586d82a51d0b8
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-heart2.us.txt
+    segments:
+      - [0, c, heart2]
+      - [0x20E0, tim, heart2_texture]
+      - [0x1DDC0, data, heart2]
+  - name: hmoon
+    disk_path: disks/us/MAGIC/HMOON.BIN
+    sha1: fcc0d71008f065b8edca9d32c9668d5be90733a9
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-hmoon.us.txt
+    segments:
+      - [0, c, hmoon]
+      - [0x11CC, tim, hmoon_texture]
+      - [0x1922C, data, hmoon]
+  - name: jammer
+    disk_path: disks/us/MAGIC/JAMMER.BIN
+    sha1: cc65acc7832a3d3b242def924b4544dbfc4dbdc9
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-jammer.us.txt
+    segments:
+      - [0, c, jammer]
+      - [0xBB0, tim, jammer_texture]
+      - [0x20DF0, data, jammer]
+  - name: kafun
+    disk_path: disks/us/MAGIC/KAFUN.BIN
+    sha1: 6334d90f38367bc17c08e8327e58dc13886fb7ec
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    migrate_rodata_to_functions: true
+    symbol_addrs_path:
+      - config/symbols.magic-kafun.us.txt
+    segments:
+      - [0, .rodata, kafun]
+      - [0x20, c, kafun]
+      - [0x101C, data, kafun]
+      - [0x1460, tim, kafun_texture]
+      - [0x21500, data, kafun_21500]
+  - name: kakusan
+    disk_path: disks/us/MAGIC/KAKUSAN.BIN
+    sha1: 0198d412740b90dd60abf7b90690e23bc2503c61
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-kakusan.us.txt
+    segments:
+      - [0, c, kakusan]
+      - [0x1324, tim, kakusan_texture]
+      - [0x1F424, data, kakusan]
+  - name: kama
+    disk_path: disks/us/MAGIC/KAMA.BIN
+    sha1: 3c9ea2cfb214ddd81dc0f758f22fc4607866fce2
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    migrate_rodata_to_functions: true
+    symbol_addrs_path:
+      - config/symbols.magic-kama.us.txt
+    segments:
+      - [0, .rodata, kama]
+      - [0x10, c, kama]
+      - [0xA40, tim, kama_texture]
+      - [0x18AE0, data, kama]
+  - name: kama2
+    disk_path: disks/us/MAGIC/KAMA2.BIN
+    sha1: 6e5f23d406c3746de89d6f01dee60c8ed581d97e
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    migrate_rodata_to_functions: true
+    symbol_addrs_path:
+      - config/symbols.magic-kama2.us.txt
+    segments:
+      - [0, .rodata, kama2]
+      - [0x10, c, kama2]
+      - [0xA50, tim, kama2_texture]
+      - [0x20B50, data, kama2]
+  - name: kona
+    disk_path: disks/us/MAGIC/KONA.BIN
+    sha1: 42ce56bcf18aef2cf7cd33f64d7872a9e284bfcb
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-kona.us.txt
+    segments:
+      - [0, c, kona]
+      - [0xDA8, tim, kona_texture]
+      - [0x18E28, data, kona]
+  - name: korosi
+    disk_path: disks/us/MAGIC/KOROSI.BIN
+    sha1: e6836224890afce4c0af6ae919957672c211dcb8
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-korosi.us.txt
+    segments:
+      - [0, c, korosi]
+      - [0xCBC, tim, korosi_texture]
+      - [0x20CFC, data, korosi]
+  - name: koudan1
+    disk_path: disks/us/MAGIC/KOUDAN1.BIN
+    sha1: 0375a38a91eb0cc8f9ade2572f95f0cb834c1c18
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    migrate_rodata_to_functions: true
+    symbol_addrs_path:
+      - config/symbols.magic-koudan1.us.txt
+    segments:
+      - [0, .rodata, koudan1]
+      - [0x30, c, koudan1]
+      - [0xB6C, tim, koudan1_texture]
+      - [0x1ADAC, data, koudan1]
+  - name: koudan2
+    disk_path: disks/us/MAGIC/KOUDAN2.BIN
+    sha1: f370614cbb5bbac14c0987baad3c1e1cad304348
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    migrate_rodata_to_functions: true
+    symbol_addrs_path:
+      - config/symbols.magic-koudan2.us.txt
+    segments:
+      - [0, .rodata, koudan2]
+      - [0x30, c, koudan2]
+      - [0x106C, tim, koudan2_texture]
+      - [0x1B38C, data, koudan2]
+  - name: lamu
+    disk_path: disks/us/MAGIC/LAMU.BIN
+    sha1: 0d5f5147c21d74fc9c031a3876de68d8534e27b6
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    migrate_rodata_to_functions: true
+    symbol_addrs_path:
+      - config/symbols.magic-lamu.us.txt
+    segments:
+      - [0, .rodata, lamu]
+      - [0x38, c, lamu]
+      - [0x3A9C, tim, lamu_texture]
+      - [0x23B9C, data, lamu]
+  - name: lasboss
+    disk_path: disks/us/MAGIC/LASBOSS.BIN
+    sha1: af5b5e808c50a413150f7a47a8c5f6933a9e14ab
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    migrate_rodata_to_functions: true
+    symbol_addrs_path:
+      - config/symbols.magic-lasboss.us.txt
+    segments:
+      - [0, .rodata, lasboss]
+      - [0x40, c, lasboss]
+      - [0x2B88, tim, lasboss_texture]
+      - [0x22C88, data, lasboss]
+  - name: lasboss2
+    disk_path: disks/us/MAGIC/LASBOSS2.BIN
+    sha1: a8ab26f7029b01697a8de7e15d3d6d7616ccb2af
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-lasboss2.us.txt
+    segments:
+      - [0, c, lasboss2]
+      - [0x19FC, tim, lasboss2_texture]
+      - [0x1BA7C, data, lasboss2]
+  - name: lasboss3
+    disk_path: disks/us/SNOVA/LASBOSS3.BIN
+    sha1: 4037c07ed8a599557d9206628e6f0dd6e128aab6
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    migrate_rodata_to_functions: true
+    symbol_addrs_path:
+      - config/symbols.magic-lasboss3.us.txt
+    segments:
+      - [0, .rodata, lasboss3]
+      - [0x40, c, lasboss3]
+      - [0xA9B0, data, lasboss3]
+  - name: lgirl
+    disk_path: disks/us/MAGIC/LGIRL.BIN
+    sha1: ae3c39f2e9e8a4efd962b6db84bd71c4b495e0e5
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-lgirl.us.txt
+    segments:
+      - [0, c, lgirl]
+      - [0xD28, tim, lgirl_texture]
+      - [0x20D68, data, lgirl]
+  - name: lunatic
+    disk_path: disks/us/MAGIC/LUNATIC.BIN
+    sha1: 568aeddc872bd0a853a78618f8b3d4e54f6ab6d8
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-lunatic.us.txt
+    segments:
+      - [0, c, lunatic]
+      - [0xE10, tim, lunatic_texture]
+      - [0x18E70, data, lunatic]
+  - name: missile
+    disk_path: disks/us/MAGIC/MISSILE.BIN
+    sha1: 1d0324608e4adcc1029bce8ee90f5908c79b8a74
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-missile.us.txt
+    segments:
+      - [0, c, missile]
+      - [0xB2C, tim, missile_texture]
+      - [0x18C8C, data, missile]
+  - name: nanntoka
+    disk_path: disks/us/MAGIC/NANNTOKA.BIN
+    sha1: 771ff5b2718dabdc4c8e6457201117fcd7f58949
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    migrate_rodata_to_functions: true
+    symbol_addrs_path:
+      - config/symbols.magic-nanntoka.us.txt
+    segments:
+      - [0, .rodata, nanntoka]
+      - [0x18, c, nanntoka]
+      - [0x2234, tim, nanntoka_texture]
+      - [0x12294, data, nanntoka]
+  - name: northern
+    disk_path: disks/us/MAGIC/NORTHERN.BIN
+    sha1: d5cb6f1220251d2fea1e60d198c8a987608c9697
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-northern.us.txt
+    segments:
+      - [0, c, northern]
+      - [0xF08, tim, northern_texture]
+      - [0x1B008, data, northern]
+  - name: pink
+    disk_path: disks/us/MAGIC/PINK.BIN
+    sha1: 7caeaeffec0a3423e6e940e9f9cfe9b008168463
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-pink.us.txt
+    segments:
+      - [0, c, pink]
+      - [0x12EC, tim, pink_texture]
+      - [0x193AC, data, pink]
+  - name: queig
+    disk_path: disks/us/MAGIC/QUEIG.BIN
+    sha1: 1fc5d470e7075149b13ac8233506c0e7d3f0cf2b
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-queig.us.txt
+    segments:
+      - [0, c, queig]
+      - [0x3430, tim, queig_texture]
+      - [0x1B5F0, data, queig]
+  - name: satan
+    disk_path: disks/us/MAGIC/SATAN.BIN
+    sha1: 49b530a5dac5919230b08c8a56927b066763e029
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    migrate_rodata_to_functions: true
+    symbol_addrs_path:
+      - config/symbols.magic-satan.us.txt
+    segments:
+      - [0, .rodata, satan]
+      - [0x8C, c, satan]
+      - [0x67C8, tim, satan_texture]
+      - [0xE808, data, satan]
+  - name: sdust
+    disk_path: disks/us/MAGIC/SDUST.BIN
+    sha1: 2294fc960f90151289e5f82909d4ac6ca1140c33
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-sdust.us.txt
+    segments:
+      - [0, c, sdust]
+      - [0x35D8, tim, sdust_texture]
+      - [0x7278, data, sdust]
+  - name: sekika
+    disk_path: disks/us/MAGIC/SEKIKA.BIN
+    sha1: eab15bc3c576bbf931c30a0c635266525e8bad5d
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    migrate_rodata_to_functions: true
+    symbol_addrs_path:
+      - config/symbols.magic-sekika.us.txt
+    segments:
+      - [0, .rodata, sekika]
+      - [0x8, c, sekika]
+      - [0x29BC, tim, sekika_texture]
+      - [0x1AA9C, data, sekika]
+  - name: smog2
+    disk_path: disks/us/MAGIC/SMOG2.BIN
+    sha1: 8cbc128e2592c55402c7a7530ef9b18291800b05
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-smog2.us.txt
+    segments:
+      - [0, c, smog2]
+      - [0xF00, tim, smog2_texture]
+      - [0x20FC0, data, smog2]
+  - name: southern
+    disk_path: disks/us/MAGIC/SOUTHERN.BIN
+    sha1: 598924fdfed35925902238f0a868fb4c73643d56
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-southern.us.txt
+    segments:
+      - [0, c, southern]
+      - [0xF28, tim, southern_texture]
+      - [0x1B028, data, southern]
+  - name: spark
+    disk_path: disks/us/MAGIC/SPARK.BIN
+    sha1: 6a303472b4a9bfcb78cef2c26e1beb302ba45c26
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-spark.us.txt
+    segments:
+      - [0, c, spark]
+      - [0x228C, tim, spark_texture]
+      - [0x1A36C, data, spark]
+  - name: tbreath
+    disk_path: disks/us/MAGIC/TBREATH.BIN
+    sha1: b5d1c4c5b7f296a6deb4b10982f36b36b381427a
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-tbreath.us.txt
+    segments:
+      - [0, c, tbreath]
+      - [0x1934, tim, tbreath_texture]
+      - [0x21AB4, data, tbreath]
+  - name: tsurara
+    disk_path: disks/us/MAGIC/TSURARA.BIN
+    sha1: 090d483a00bbecadfa1dcb1ab31953314c457b24
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-tsurara.us.txt
+    segments:
+      - [0, c, tsurara]
+      - [0xCDC, tim, tsurara_texture]
+      - [0x20D7C, data, tsurara]
+  - name: yu_waku
+    disk_path: disks/us/MAGIC/YU_WAKU.BIN
+    sha1: 87dab606920573e8f432702feb6bc6ed41055c25
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-yu_waku.us.txt
+    segments:
+      - [0, c, yu_waku]
+      - [0xE74, tim, yu_waku_texture]
+      - [0x1CF74, data, yu_waku]
+  - name: alex
+    disk_path: disks/us/MAGIC/ALEX.BIN
+    sha1: 879944b192cd0f9eb617ac9fed7ffebcb06f6535
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    migrate_rodata_to_functions: true
+    symbol_addrs_path:
+      - config/symbols.magic-alex.us.txt
+    segments:
+      - [0, .rodata, alex]
+      - [0x40, c, alex]
+      - [0x6BEC, tim, alex_texture]
+      - [0xEC4C, tim, alex_texture2]
+      - [0x16DEC, data, alex]
+  - name: atomic
+    disk_path: disks/us/MAGIC/ATOMIC.BIN
+    sha1: f02ef689f2ca197836efbf018195836d91905fd7
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    migrate_rodata_to_functions: true
+    symbol_addrs_path:
+      - config/symbols.magic-atomic.us.txt
+    segments:
+      - [0, .rodata, atomic]
+      - [0x20, c, atomic]
+      - [0x19F4, tim, atomic_texture]
+      - [0x21B94, data, atomic]
+  - name: daionpa
+    disk_path: disks/us/MAGIC/DAIONPA.BIN
+    sha1: 488a65ffbefca1b7ea5acbe7749d6a9b46ca2fd0
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-daionpa.us.txt
+    segments:
+      - [0, c, daionpa]
+      - [0xE98, tim, daionpa_texture]
+      - [0x21078, data, daionpa]
+  - name: dia
+    disk_path: disks/us/MAGIC/DIA.BIN
+    sha1: 9469bdce40bf1096a6fb59d12582b78940973b6b
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-dia.us.txt
+    segments:
+      - [0, c, dia]
+      - [0x243C, tim, dia_texture]
+      - [0x2251C, data, dia]
+  - name: energy
+    disk_path: disks/us/MAGIC/ENERGY.BIN
+    sha1: 592b800497ca0558b794949a4f475a7522d33222
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-energy.us.txt
+    segments:
+      - [0, c, energy]
+      - [0x19FC, tim, energy_texture]
+      - [0x21AFC, data, energy]
+  - name: erave
+    disk_path: disks/us/MAGIC/ERAVE.BIN
+    sha1: 22dc4c5b23628ce015d9cadc752b5f36ef93b010
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-erave.us.txt
+    segments:
+      - [0, c, erave]
+      - [0x22F8, tim, erave_texture]
+      - [0x1A3B8, data, erave]
+  - name: flea
+    disk_path: disks/us/MAGIC/FLEA.BIN
+    sha1: 45be87a0a124856d0b980afe580da04a1fa85f73
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-flea.us.txt
+    segments:
+      - [0, c, flea]
+      - [0x1698, tim, flea_texture]
+      - [0x21758, data, flea]
+  - name: fubuki
+    disk_path: disks/us/MAGIC/FUBUKI.BIN
+    sha1: a2e4e6f1f46d755f4d61c2a08224ee4502519b08
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    migrate_rodata_to_functions: true
+    symbol_addrs_path:
+      - config/symbols.magic-fubuki.us.txt
+    segments:
+      - [0, .rodata, fubuki]
+      - [0x20, c, fubuki]
+      - [0xFB0, data, fubuki]
+      - [0x1898, tim, fubuki_texture]
+      - [0x21938, data, fubuki_21938]
+  - name: gas
+    disk_path: disks/us/MAGIC/GAS.BIN
+    sha1: 5fe66342aeed0b053440d8c66bc144a49445a016
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    migrate_rodata_to_functions: true
+    symbol_addrs_path:
+      - config/symbols.magic-gas.us.txt
+    segments:
+      - [0, .rodata, gas]
+      - [0x10, c, gas]
+      - [0xFF0, tim, gas_texture]
+      - [0x210D0, data, gas]
+  - name: geki2
+    disk_path: disks/us/MAGIC/GEKI2.BIN
+    sha1: a27356fde74bf4695983ee88ec133a2a8c4fa07a
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-geki2.us.txt
+    segments:
+      - [0, c, geki2]
+      - [0x19F8, tim, geki2_texture]
+      - [0x21B38, data, geki2]
+  - name: hado
+    disk_path: disks/us/MAGIC/HADO.BIN
+    sha1: 52cf81ae7d6e293046ea16fe60c41385eeb55e66
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-hado.us.txt
+    segments:
+      - [0, c, hado]
+      - [0x19FC, tim, hado_texture]
+      - [0x21AFC, data, hado]
+  - name: hadoho
+    disk_path: disks/us/MAGIC/HADOHO.BIN
+    sha1: 850cc7b46911dd9c300f4c0a7928a55cd097d84c
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-hadoho.us.txt
+    segments:
+      - [0, c, hadoho]
+      - [0x1B40, tim, hadoho_texture]
+      - [0x21C40, data, hadoho]
+  - name: hakugek1
+    disk_path: disks/us/MAGIC/HAKUGEK1.BIN
+    sha1: 5cf866b06953286fa308f84b04fc327c50c56669
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-hakugek1.us.txt
+    segments:
+      - [0, c, hakugek1]
+      - [0x12FC, tim, hakugek1_texture]
+      - [0x2139C, data, hakugek1]
+  - name: hakugek2
+    disk_path: disks/us/MAGIC/HAKUGEK2.BIN
+    sha1: a7385d17eb1439af1cb9b1282abd9e163e563b5f
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-hakugek2.us.txt
+    segments:
+      - [0, c, hakugek2]
+      - [0x11E8, tim, hakugek2_texture]
+      - [0x21288, data, hakugek2]
+  - name: hiwind
+    disk_path: disks/us/MAGIC/HIWIND.BIN
+    sha1: 64b3ef4663b74bec660c92b336eb24b9f56099e6
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-hiwind.us.txt
+    segments:
+      - [0, c, hiwind]
+      - [0xF2C, tim, hiwind_texture]
+      - [0x20FEC, data, hiwind]
+  - name: ho_den
+    disk_path: disks/us/MAGIC/HO_DEN.BIN
+    sha1: 6603b5cdab56797ecc677ff0abc3d2bdc145323a
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-ho_den.us.txt
+    segments:
+      - [0, c, ho_den]
+      - [0x111C, tim, ho_den_texture]
+      - [0x2123C, data, ho_den]
+  - name: hyper
+    disk_path: disks/us/MAGIC/HYPER.BIN
+    sha1: 7fce061b2e962d0e1043585c8a7b6a8636be7b25
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-hyper.us.txt
+    segments:
+      - [0, c, hyper]
+      - [0x25E8, tim, hyper_texture]
+      - [0x1D888, data, hyper]
+  - name: jammer2
+    disk_path: disks/us/MAGIC/JAMMER2.BIN
+    sha1: d3e6a70357f6f10f3906fedee8959d2f99832a3b
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-jammer2.us.txt
+    segments:
+      - [0, c, jammer2]
+      - [0xE84, tim, jammer2_texture]
+      - [0x210C4, data, jammer2]
+  - name: jibaku2
+    disk_path: disks/us/MAGIC/JIBAKU2.BIN
+    sha1: 60b62514b596f50be516a8225ff9005e36e05aaa
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-jibaku2.us.txt
+    segments:
+      - [0, c, jibaku2]
+      - [0x16D8, tim, jibaku2_texture]
+      - [0x217D8, data, jibaku2]
+  - name: kaen
+    disk_path: disks/us/MAGIC/KAEN.BIN
+    sha1: 2dc7702de646e5288feeae5f349b58ce88135b5e
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    migrate_rodata_to_functions: true
+    symbol_addrs_path:
+      - config/symbols.magic-kaen.us.txt
+    segments:
+      - [0, .rodata, kaen]
+      - [0x10, c, kaen]
+      - [0xFE8, tim, kaen_texture]
+      - [0x210C8, data, kaen]
+  - name: kaen2
+    disk_path: disks/us/MAGIC/KAEN2.BIN
+    sha1: 0bb5bf470e3b04dd658b7c28ff374464a1401ca6
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-kaen2.us.txt
+    segments:
+      - [0, c, kaen2]
+      - [0x1128, tim, kaen2_texture]
+      - [0x21208, data, kaen2]
+  - name: mizufuki
+    disk_path: disks/us/MAGIC/MIZUFUKI.BIN
+    sha1: 8f9bd8aba75a19ffca7d7c5a7c7b3f7a8b0cda12
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-mizufuki.us.txt
+    segments:
+      - [0, c, mizufuki]
+      - [0x149C, tim, mizufuki_texture]
+      - [0x215DC, data, mizufuki]
+  - name: nadare
+    disk_path: disks/us/MAGIC/NADARE.BIN
+    sha1: 7bb7239f3e3c0e166cb6c37a3dd8410b694780b7
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-nadare.us.txt
+    segments:
+      - [0, c, nadare]
+      - [0x2118, tim, nadare_texture]
+      - [0x221B8, data, nadare]
+  - name: netsu
+    disk_path: disks/us/MAGIC/NETSU.BIN
+    sha1: 63a1350320ae533ebec5f78aba0c36ca1ba8bd7d
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-netsu.us.txt
+    segments:
+      - [0, c, netsu]
+      - [0xDCC, tim, netsu_texture]
+      - [0x20EAC, data, netsu]
+  - name: oil
+    disk_path: disks/us/MAGIC/OIL.BIN
+    sha1: 21cd7c9a2195fda05df1d385cb290578d7bb861e
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-oil.us.txt
+    segments:
+      - [0, c, oil]
+      - [0xB40, tim, oil_texture]
+      - [0x20BE0, data, oil]
+  - name: osen
+    disk_path: disks/us/MAGIC/OSEN.BIN
+    sha1: ddfa5f661c83e8e0ae09de6e2aa358914b542af4
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-osen.us.txt
+    segments:
+      - [0, c, osen]
+      - [0x10DC, tim, osen_texture]
+      - [0x2119C, data, osen]
+  - name: phoenix
+    disk_path: disks/us/MAGIC/PHOENIX.BIN
+    sha1: 4a08a53991b13c7f42573b8bf6a70db8c4f2ed48
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    migrate_rodata_to_functions: true
+    symbol_addrs_path:
+      - config/symbols.magic-phoenix.us.txt
+    segments:
+      - [0, .rodata, phoenix]
+      - [0x40, c, phoenix]
+      - [0x48FC, tim, phoenix_texture]
+      - [0x249DC, data, phoenix]
+  - name: re_do
+    disk_path: disks/us/MAGIC/RE_DO.BIN
+    sha1: f27b56b6b0666873bb632a35d345ecbf6b15b52f
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-re_do.us.txt
+    segments:
+      - [0, c, re_do]
+      - [0x1B08, tim, re_do_texture]
+      - [0x21C08, data, re_do]
+  - name: reiki
+    disk_path: disks/us/MAGIC/REIKI.BIN
+    sha1: 5c2f147f9e1ec80947bf75a8a70c38425004ebf3
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-reiki.us.txt
+    segments:
+      - [0, c, reiki]
+      - [0xE34, tim, reiki_texture]
+      - [0x20F14, data, reiki]
+  - name: reito
+    disk_path: disks/us/MAGIC/REITO.BIN
+    sha1: 653345246b81e4d2cca65a783c48f83227a3ad04
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-reito.us.txt
+    segments:
+      - [0, c, reito]
+      - [0x2400, tim, reito_texture]
+      - [0x224C0, data, reito]
+  - name: rmissile
+    disk_path: disks/us/MAGIC/RMISSILE.BIN
+    sha1: 4daa7f97f36ea8e59e22a5ac3a2a86f662e38078
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-rmissile.us.txt
+    segments:
+      - [0, c, rmissile]
+      - [0x178C, tim, rmissile_texture]
+      - [0x2188C, data, rmissile]
+  - name: saikyo
+    disk_path: disks/us/MAGIC/SAIKYO.BIN
+    sha1: c09aaa62fa82202b16a91f19dce54556a6a0ea7a
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-saikyo.us.txt
+    segments:
+      - [0, c, saikyo]
+      - [0x118C, tim, saikyo_texture]
+      - [0x212EC, data, saikyo]
+  - name: sflea
+    disk_path: disks/us/MAGIC/SFLEA.BIN
+    sha1: 79930330fdfb9145e89a5b8e69b6abfda882315b
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-sflea.us.txt
+    segments:
+      - [0, c, sflea]
+      - [0x1E10, tim, sflea_texture]
+      - [0x21ED0, data, sflea]
+  - name: shaku
+    disk_path: disks/us/MAGIC/SHAKU.BIN
+    sha1: fe2958f8b1b2ac815ba968c1e9979e88daa943c2
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-shaku.us.txt
+    segments:
+      - [0, c, shaku]
+      - [0x1B38, tim, shaku_texture]
+      - [0x21C38, data, shaku]
+  - name: tail
+    disk_path: disks/us/MAGIC/TAIL.BIN
+    sha1: 7c1f831cd571eaad3b3860423985c5230ba73039
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-tail.us.txt
+    segments:
+      - [0, c, tail]
+      - [0x1634, tim, tail_texture]
+      - [0x217D4, data, tail]
+  - name: thunder2
+    disk_path: disks/us/MAGIC/THUNDER2.BIN
+    sha1: 605155eef7a592279f70d82ca4548ec467303d57
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-thunder2.us.txt
+    segments:
+      - [0, c, thunder2]
+      - [0x151C, tim, thunder2_texture]
+      - [0x2169C, data, thunder2]
+  - name: triangle
+    disk_path: disks/us/MAGIC/TRIANGLE.BIN
+    sha1: 2bc7eb2d05fe8ce771f5c7fa8b8d43bf790c111b
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-triangle.us.txt
+    segments:
+      - [0, c, triangle]
+      - [0x13BC, tim, triangle_texture]
+      - [0x2147C, data, triangle]
+  - name: tupon
+    disk_path: disks/us/MAGIC/TUPON.BIN
+    sha1: 8e6f991f342e4a6294705dd2f4298d64c117feca
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    migrate_rodata_to_functions: true
+    symbol_addrs_path:
+      - config/symbols.magic-tupon.us.txt
+    segments:
+      - [0, .rodata, tupon]
+      - [0x40, c, tupon]
+      - [0x6660, tim, tupon_texture]
+      - [0x268A0, data, tupon]
+  - name: wep3
+    disk_path: disks/us/MAGIC/WEP3.BIN
+    sha1: 77d346040775d49e5d1c6b9facc5a4b92ed668e7
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-wep3.us.txt
+    segments:
+      - [0, c, wep3]
+      - [0x22F8, tim, wep3_texture]
+      - [0x22358, data, wep3]
+  - name: yami
+    disk_path: disks/us/MAGIC/YAMI.BIN
+    sha1: 71e01b81f8d59a5565e6c0d0e60fdb923de45426
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-yami.us.txt
+    segments:
+      - [0, c, yami]
+      - [0xDD8, tim, yami_texture]
+      - [0x20E58, data, yami]
+  - name: brizag2
+    disk_path: disks/us/MAGIC/BRIZAG2.BIN
+    sha1: 784455fa2f0696fbf6909bb88a6ef5506f2b422b
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-brizag2.us.txt
+    segments:
+      - [0, c, brizag2]
+      - [0x5938, tim, brizag2_texture]
+      - [0x25B38, data, brizag2]
+  - name: bushin2
+    disk_path: disks/us/MAGIC/BUSHIN2.BIN
+    sha1: fea51e88bc2b419f2a75cd8e34324d8a7b887729
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    migrate_rodata_to_functions: true
+    symbol_addrs_path:
+      - config/symbols.magic-bushin2.us.txt
+    segments:
+      - [0, .rodata, bushin2]
+      - [0x8, c, bushin2]
+      - [0x378C, tim, bushin2_texture]
+      - [0x2386C, data, bushin2]
+  - name: cho_kyu
+    disk_path: disks/us/MAGIC/CHO_KYU.BIN
+    sha1: 935c051e9442de2b297672f64b86b54fe8f3492b
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-cho_kyu.us.txt
+    segments:
+      - [0, c, cho_kyu]
+      - [0x21F0, tim, cho_kyu_texture]
+      - [0x22430, data, cho_kyu]
+  - name: club2
+    disk_path: disks/us/MAGIC/CLUB2.BIN
+    sha1: 1fa258efafe392c6563c90586101b2ff99644c09
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-club2.us.txt
+    segments:
+      - [0, c, club2]
+      - [0x2EC0, tim, club2_texture]
+      - [0x22BE0, data, club2]
+  - name: cosmo
+    disk_path: disks/us/MAGIC/COSMO.BIN
+    sha1: a4c4d5509492c071c5e8eda463b6fc54d934c051
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-cosmo.us.txt
+    segments:
+      - [0, c, cosmo]
+      - [0x1D08, tim, cosmo_texture]
+      - [0x21E68, data, cosmo]
+  - name: hades
+    disk_path: disks/us/MAGIC/HADES.BIN
+    sha1: be63d1ebaa015694ac497387b57b12e230ed60b6
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    migrate_rodata_to_functions: true
+    symbol_addrs_path:
+      - config/symbols.magic-hades.us.txt
+    segments:
+      - [0, .rodata, hades]
+      - [0x40, c, hades]
+      - [0xA9FC, tim, hades_texture]
+      - [0x2AB1C, data, hades]
+      - [0x40420, tim, hades_texture2]
+      - [0x40C60, data, hades_40C60]
+  - name: ifleet
+    disk_path: disks/us/MAGIC/IFLEET.BIN
+    sha1: 21eb45f3857af9ea63932f949916dcf8c773be17
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    migrate_rodata_to_functions: true
+    symbol_addrs_path:
+      - config/symbols.magic-ifleet.us.txt
+    segments:
+      - [0, .rodata, ifleet]
+      - [0x40, c, ifleet]
+      - [0x3CF0, tim, ifleet_texture]
+      - [0x23EB0, data, ifleet]
+  - name: mrain
+    disk_path: disks/us/MAGIC/MRAIN.BIN
+    sha1: 0386fee11a72ee14d32ecbef63af53172df81ad4
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-mrain.us.txt
+    segments:
+      - [0, c, mrain]
+      - [0x2928, tim, mrain_texture]
+      - [0x22A28, data, mrain]
+  - name: napalm
+    disk_path: disks/us/MAGIC/NAPALM.BIN
+    sha1: 7f3df2f76932a245dc929429e8a45b03fd94eb11
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-napalm.us.txt
+    segments:
+      - [0, c, napalm]
+      - [0x18F0, tim, napalm_texture]
+      - [0x21A30, data, napalm]
+  - name: odin1
+    disk_path: disks/us/MAGIC/ODIN1.BIN
+    sha1: 4c689217379ba4b1043f47ce3213359652d0f38e
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    migrate_rodata_to_functions: true
+    symbol_addrs_path:
+      - config/symbols.magic-odin1.us.txt
+    segments:
+      - [0, .rodata, odin1]
+      - [0x40, c, odin1]
+      - [0x67C8, tim, odin1_texture]
+      - [0x16828, data, odin1]
+  - name: odin2
+    disk_path: disks/us/MAGIC/ODIN2.BIN
+    sha1: ed2f317d6efd45cac02888bbc2cad5f9d7db07a6
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    migrate_rodata_to_functions: true
+    symbol_addrs_path:
+      - config/symbols.magic-odin2.us.txt
+    segments:
+      - [0, .rodata, odin2]
+      - [0x40, c, odin2]
+      - [0x53B0, tim, odin2_texture]
+      - [0x253F0, data, odin2]
+  - name: quasar
+    disk_path: disks/us/MAGIC/QUASAR.BIN
+    sha1: 41331307f12bfde7ea82047ba15f09cb9b91aba9
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-quasar.us.txt
+    segments:
+      - [0, c, quasar]
+      - [0x1540, tim, quasar_texture]
+      - [0x21680, data, quasar]
+  - name: riva
+    disk_path: disks/us/MAGIC/RIVA.BIN
+    sha1: bc92a8577b4c4b94f3adf853614e7020a1232787
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    migrate_rodata_to_functions: true
+    symbol_addrs_path:
+      - config/symbols.magic-riva.us.txt
+    segments:
+      - [0, .rodata, riva]
+      - [0x40, c, riva]
+      - [0x3268, tim, riva_texture]
+      - [0x1B328, data, riva]
+      - [0x3DC14, tim, riva_texture2]
+      - [0x4337C, data, riva_4337C]
+  - name: rocket
+    disk_path: disks/us/MAGIC/ROCKET.BIN
+    sha1: 28288ff9a94b897d742494e6712693cbb4a7d224
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-rocket.us.txt
+    segments:
+      - [0, c, rocket]
+      - [0x1800, tim, rocket_texture]
+      - [0x21940, data, rocket]
+  - name: siva
+    disk_path: disks/us/MAGIC/SIVA.BIN
+    sha1: 1bac67363ea6e5f75242bdf9a63c990c24fea557
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    migrate_rodata_to_functions: true
+    symbol_addrs_path:
+      - config/symbols.magic-siva.us.txt
+    segments:
+      - [0, .rodata, siva]
+      - [0x54, c, siva]
+      - [0x4B1C, tim, siva_texture]
+      - [0x24BDC, data, siva]
+      - [0x3EBC4, tim, siva_texture2]
+      - [0x40008, data, siva_40008]
+  - name: vahamut
+    disk_path: disks/us/MAGIC/VAHAMUT.BIN
+    sha1: 3b6d88501df64dd4376c85c833167d9391e7661b
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    migrate_rodata_to_functions: true
+    symbol_addrs_path:
+      - config/symbols.magic-vahamut.us.txt
+    segments:
+      - [0, .rodata, vahamut]
+      - [0x40, c, vahamut]
+      - [0x3BF8, tim, vahamut_texture]
+      - [0x23C78, data, vahamut]
+  - name: vahamut2
+    disk_path: disks/us/MAGIC/VAHAMUT2.BIN
+    sha1: 68b86dc64fb7e8fcc00bfd1b7cef88be295de6db
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    migrate_rodata_to_functions: true
+    symbol_addrs_path:
+      - config/symbols.magic-vahamut2.us.txt
+    segments:
+      - [0, .rodata, vahamut2]
+      - [0x40, c, vahamut2]
+      - [0x7DD4, tim, vahamut2_texture]
+      - [0xFD94, data, vahamut2]
+  - name: wep4
+    disk_path: disks/us/MAGIC/WEP4.BIN
+    sha1: 3912de4cbf3f16dbc5c7dabd44841a1a6e0e5599
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-wep4.us.txt
+    segments:
+      - [0, c, wep4]
+      - [0x3A98, tim, wep4_texture]
+      - [0x23B18, data, wep4]
+  - name: angermax
+    disk_path: disks/us/MAGIC/ANGERMAX.BIN
+    sha1: f1355c63b5204f54d0003b0efd3a1ac083ac3c85
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-angermax.us.txt
+    segments:
+      - [0, c, angermax]
+      - [0xC60, tim, angermax_texture]
+      - [0xCCC0, data, angermax]
+      - [0xDED0, raw, angermax_tail]
+  - name: carel
+    disk_path: disks/us/MAGIC/CAREL.BIN
+    sha1: f9dde6fbe86c0b49f2065ee4077e67b4b1467490
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    symbol_addrs_path:
+      - config/symbols.magic-carel.us.txt
+    segments:
+      - [0, c, carel]
+      - [0x111C, data, carel]
+      - [0x1130, raw, carel_tail]
+  - name: kujata
+    disk_path: disks/us/MAGIC/KUJATA.BIN
+    sha1: 3a25aba401bb471566ae1e94102d50cc15d05a01
+    base_path: magic
+    imports: [main, battle]
+    vram_start: 0x801B0000
+    migrate_rodata_to_functions: true
+    symbol_addrs_path:
+      - config/symbols.magic-kujata.us.txt
+    segments:
+      - [0, .rodata, kujata]
+      - [0x40, c, kujata]
+      - [0x89E0, tim, kujata_texture]
+      - [0x28C20, data, kujata]
+      - [0x403F0, raw, kujata_tail]

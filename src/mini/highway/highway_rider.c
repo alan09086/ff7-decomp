@@ -890,9 +890,15 @@ void HighwayRiderAction(s32 index) {
             state->common.unk110 += 0x200;
             state->common.z -= state->common.unk110;
             object = HighwayObjectSpawn(pos.vx, pos.vy, pos.vz, 2, 0xAA);
-            object->rotation.vx = rot.vx;
-            object->rotation.vy = rot.vy;
-            object->rotation.vz = rot.vz;
+#ifdef PLATFORM_PSYZ
+            if (object != NULL) {
+#endif
+                object->rotation.vx = rot.vx;
+                object->rotation.vy = rot.vy;
+                object->rotation.vz = rot.vz;
+#ifdef PLATFORM_PSYZ
+            }
+#endif
         }
         m->t[0] = pos.vx;
         m->t[1] = pos.vy;
@@ -1071,8 +1077,14 @@ inline s32 HighwayRiderDistance(HighwayRider* a, HighwayRider* b) {
 void HighwayRiderEndpoints(s16 index, SVECTOR* front, SVECTOR* back, s16* outDiff) {
     SVECTOR frontOfs;
     SVECTOR backOfs;
+#ifdef PLATFORM_PSYZ
+    // Retail leaves both locals unset; the caller does not use outDiff.
+    s32 x0 = 0;
+    s32 x1 = 0;
+#else
     s32 x0; // never initialised
     s32 x1; // never initialised
+#endif
     s32 d;
     s32 frontZ;
     s32 backZ;
@@ -1578,6 +1590,16 @@ void HighwayCameraUpdate(s32 trackPos) {
     g_HighwayNearestRiderDist = dist[0];
     for (i = 1; i < 6; i++) {
         node = g_HighwayRiders[i].nodes[0];
+#ifdef PLATFORM_PSYZ
+        // A rider that has not joined yet has no node: the PS1 reads the
+        // position from kernel RAM after address 0, natively a fault. The
+        // native node reads 0 there (the PS1 words are not known).
+        if (node == NULL) {
+            static JetNode absent;
+
+            node = &absent;
+        }
+#endif
         delta[i].vx = node->m.t[0] - g_HighwayCameraEye.vx;
         delta[i].vy = node->m.t[1] - g_HighwayCameraEye.vy;
         delta[i].vz = node->m.t[2] - g_HighwayCameraEye.vz;

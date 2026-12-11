@@ -1,0 +1,49 @@
+<!doctype html>
+<!--
+A live view of a native run. The 32-bit build has no window
+(tools/native/native32.sh), so this page reloads the debug server's
+/screenshot a few times a second. Open it with
+  xdg-open tools/native/native-view.html
+while tools/native/run-native.sh or tools/native/native-trace.sh runs.
+?fps=<n> sets the rate (default 5, at most 15).
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Native Run View</title>
+<style>
+  :root { --bg: #000; --fg: #3f3; --dim: #193; }
+  html, body { margin: 0; background: var(--bg); color: var(--fg); font: 14px monospace; }
+  main { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 12px 16px; }
+  img { width: min(960px, 100%); image-rendering: pixelated; border: 1px solid var(--dim); background: #000; }
+  #status { color: var(--dim); }
+</style>
+</head>
+<body>
+<main>
+  <img id="shot" alt="native game frame">
+  <div id="status">waiting for 127.0.0.1:8081</div>
+</main>
+<script>
+  const params = new URLSearchParams(location.search);
+  const fps = Math.min(15, Math.max(1, Number(params.get("fps")) || 5));
+  const img = document.getElementById("shot");
+  const status = document.getElementById("status");
+  let busy = false, frames = 0, misses = 0;
+  img.onload = () => {
+    busy = false; frames++; misses = 0;
+    status.textContent = "live, " + fps + " per second, " + new Date().toLocaleTimeString();
+  };
+  img.onerror = () => {
+    busy = false; misses++;
+    status.textContent = "no game on 127.0.0.1:8081 (" + misses + " tries), " + new Date().toLocaleTimeString();
+  };
+  setInterval(() => {
+    if (busy) return;
+    busy = true;
+    img.src = "http://127.0.0.1:8081/screenshot?t=" + Date.now();
+  }, 1000 / fps);
+</script>
+</body>
+</html>

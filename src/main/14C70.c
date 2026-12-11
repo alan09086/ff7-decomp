@@ -1,4 +1,4 @@
-//! G=8
+//! G=8 COMM=true
 #include "main_private.h"
 #include "../battle/battle.h"
 
@@ -55,6 +55,24 @@ s32 D_80062E20;
 s32 D_80062E24;
 s32 D_80062E28;
 s32 D_80062E2C;
+s32 D_80062F14; // %gp_rel
+s32 D_80062F60; // %gp_rel
+
+// One party slot's level table, filled by batres.c: the EXP at the start of the current level, then the EXP that
+// each of the next 11 levels needs.
+typedef struct {
+    s32 start;
+    s32 next[11];
+} BatresLevelExp;
+
+typedef struct {
+    s32 exp[4];
+    BatresLevelExp levelExp[4];
+} BatresExpCounters;
+
+extern BatresExpCounters D_80075D14;
+extern u8 D_80075DE4[4];
+extern u8 D_80075DE8[4];
 
 void func_80014C70() {
     D_80062E1C = 0;
@@ -206,14 +224,56 @@ u8* SysExpandBattleString(u8* dst, const u8* src) {
     return dst;
 }
 
-s32 SysDecompKernStringWithF9(u16* arg0, u16* arg1);
-INCLUDE_ASM("asm/us/main/nonmatchings/14C70", SysDecompKernStringWithF9);
+extern u8 D_80063560[];
+
+u8* SysDecompKernStringWithF9(u8* src, u8* dict) {
+    s32 outCount;
+    s32 inCount;
+    u8* dst;
+    s32 offset;
+    s32 len;
+    s32 i;
+    u8 c;
+
+    outCount = 0;
+    inCount = 0;
+    dst = D_80063560;
+    do {
+        c = *src++;
+        inCount++;
+        if (c == 0xF9) {
+            c = *src++;
+            inCount++;
+            offset = inCount - 3;
+            offset -= c & 0x3F;
+            len = (c >> 6) * 2 + 4;
+            for (i = 0; i < len; i++) {
+                c = dict[offset++];
+                dst++;
+                D_80063560[outCount++] = c;
+            }
+        } else if (c >= 0xEA && c < 0xF2) {
+            *dst++ = c;
+            outCount++;
+            *dst++ = *src++;
+            inCount++;
+            outCount++;
+            *dst++ = *src++;
+            inCount++;
+            outCount++;
+        } else {
+            *dst++ = c;
+            outCount++;
+        }
+    } while (c != 0xFF && outCount < 0x100U);
+    return D_80063560;
+}
 
 u8* SysGetKernBattleTextPtr(s32 textId) { return SysGetKernTextPtr(KERNEL_TEXT_BATTLE_MESSAGES, textId, 0); }
 
 s32 SysGetKernBattleTextById(s32 textId) {
     u8* tmpBuf = SysGetKernBattleTextPtr(textId);
-    return SysDecompKernStringWithF9(tmpBuf, tmpBuf);
+    return (s32)SysDecompKernStringWithF9(tmpBuf, tmpBuf);
 }
 
 extern u8 D_80063660;
@@ -319,9 +379,35 @@ const char* SysKernGetString(s32 type, s32 index, s32 blockOffset) {
     return result;
 }
 
-INCLUDE_ASM("asm/us/main/nonmatchings/14C70", SysSetEngineErrorCode);
+void SysSetEngineErrorCode(s32 code) {
+#ifdef PLATFORM_PSYZ
+    // the code that a battle shows as "Data Error" (tools/native/native-effects.sh reads the line)
+    INFOF("engine error code %d (0x%X)", code, code);
+#endif
+    D_80062F14 = code;
+}
 
-INCLUDE_ASM("asm/us/main/nonmatchings/14C70", func_800155B0);
+void BattleQueue1Execute(void);
+
+// The return type is 64 bits wide and nothing is returned. The original leaves the delay slot of the second branch
+// empty: the compiler keeps v1 free up to the exit only when v0 and v1 together hold the return value. With `void`
+// or `s32` it moves `ori v1,v1,0x100` into that slot. battle.c calls the function as `void`.
+long long func_800155B0(void) {
+    u16 keys;
+
+    if (D_80062F14 >= 0 && !(g_BattleState.cycleFlags & 8)) {
+        keys = g_Pad0BattleKeys;
+        D_80062F14 |= 0x100;
+        D_80062F60 = 0;
+        if (keys != 0x10C) {
+            do {
+                BattleActionQueueReset();
+                BattleQueue1Execute();
+            } while (g_Pad0BattleKeys != 0x10C);
+        }
+        g_BattleState.cycleFlags |= 8;
+    }
+}
 
 void func_80015654(s32 arg0) {
     D_80062E24 = 0;
@@ -329,8 +415,150 @@ void func_80015654(s32 arg0) {
     D_80062E2C = arg0;
 }
 
-INCLUDE_ASM("asm/us/main/nonmatchings/14C70", func_80015668);
+// Updates the battle-result experience bars and displayed character levels.
+// The level search reads the table through its own row index (tableRow) and threshold index. With `slot` there,
+// the compiler hoists the row offset out of the member loop and sets up the search pointer differently.
+s32 func_80015668(s32 finish) {
+    s32 slot;
+    s32 member;
+    s32 levels;
+    u32 previousExp;
+    u32 nextExp;
+    u32 fraction;
+    s32 charId;
+    BatresLevelExp* row;
+    s32 thresholdIndex;
+    s32 tableRow;
 
-INCLUDE_ASM("asm/us/main/nonmatchings/14C70", func_800159B0);
+    if (finish) {
+        D_80062E28 |= 7;
+    }
+    for (slot = 0; slot < NUM_PARTY; slot++) {
+        charId = Savemap.partyID[slot];
+        if (charId == 0xFF) {
+            D_80062E28 |= 1 << slot;
+        } else {
+            for (member = 0; member < NUM_CHARACTERS; member++) {
+                if (Savemap.party[member].char_id == charId) {
+                    tableRow = slot;
+                    levels = 1;
+                    previousExp = D_80075D14.levelExp[slot].start;
+                    row = &D_80075D14.levelExp[slot];
+                    nextExp = row->next[0];
+                    for (thresholdIndex = 0; levels < 11;) {
+                        if (((u32*)&D_80075D14 - 4)[slot] < nextExp) {
+                            break;
+                        }
+                        previousExp = nextExp;
+                        thresholdIndex++;
+                        levels++;
+                        nextExp = D_80075D14.levelExp[tableRow].next[thresholdIndex];
+                    }
+                    if (levels == 11) {
+                        ((u32*)&D_80075D14 - 4)[slot] = D_80075D14.exp[slot];
+                    }
+                    if (D_80062E24) {
+                        if (D_80075D14.exp[slot] > ((u32*)&D_80075D14 - 4)[slot]) {
+                            if (((u32*)&D_80075D14 - 4)[slot] < nextExp) {
+                                fraction = ((u8*)(&D_80075D14 + 1))[slot] + (nextExp - previousExp);
+                                ((u32*)&D_80075D14 - 4)[slot] += fraction >> 8;
+                                ((u8*)(&D_80075D14 + 1))[slot] = fraction;
+                            }
+                            if (((u32*)&D_80075D14 - 4)[slot] >= nextExp) {
+                                ((u32*)&D_80075D14 - 4)[slot] = nextExp;
+                                ((u8*)(&D_80075D14 + 1))[slot] = 0;
+                            }
+                        } else {
+                            D_80062E28 |= 1 << slot;
+                            ((u32*)&D_80075D14 - 4)[slot] = D_80075D14.exp[slot];
+                        }
+                    }
+                    if (((D_80062E28 >> slot) & 1) || D_80075DE8[slot] + levels - 1 >= 99) {
+                        g_CharacterLevelData[slot].level = Savemap.party[member].level;
+                        g_CharacterLevelData[slot].xp = Savemap.party[member].exp;
+                        g_CharacterLevelData[slot].xpNextLevel = Savemap.party[member].exp_to_next_level;
+                        g_CharacterLevelData[slot].levelProgressBar = Savemap.party[member].level_progress_bar;
+                    } else {
+                        g_CharacterLevelData[slot].level = D_80075DE8[slot] + levels - 1;
+                        g_CharacterLevelData[slot].xp = ((u32*)&D_80075D14 - 4)[slot];
+                        g_CharacterLevelData[slot].xpNextLevel = nextExp - ((u32*)&D_80075D14 - 4)[slot];
+                        g_CharacterLevelData[slot].levelProgressBar = 0;
+                        if (nextExp != previousExp) {
+                            g_CharacterLevelData[slot].levelProgressBar =
+                                (((u32*)&D_80075D14 - 4)[slot] - previousExp) * 61 / (nextExp - previousExp);
+                        }
+                    }
+                    break;
+                }
+            }
+            if ((D_80062E2C >> slot) & 1) {
+                g_CharacterLevelData[slot].level = 0;
+            }
+        }
+    }
+    D_80062E24++;
+    return D_80062E28 != 7;
+}
 
-INCLUDE_ASM("asm/us/main/nonmatchings/14C70", SysGetLimitCmdId);
+void func_800159B0(void) {
+    s32 i;
+    s32 j;
+    s32 item;
+    s32 count;
+    s32 freeSlot;
+    s16 id;
+
+    for (i = 0; i < 4; i++) {
+        if (g_BattleItemsEarned[i].enabled) {
+            id = g_BattleItemsEarned[i].id;
+            item = id;
+            if (item != -1) {
+                count = g_BattleItemsEarned[i].quantity;
+                if (item < 0x180) {
+                    freeSlot = -1;
+                    for (j = 0; j < MAX_INVENTORY_COUNT; j++) {
+                        item = Savemap.inventory[j];
+                        if ((item & 0x1FF) == id) {
+                            count += Savemap.inventory[j] >> 9;
+                            if (count > 99) {
+                                count = 99;
+                            }
+                            Savemap.inventory[j] = id | (count << 9);
+                            break;
+                        }
+                        if (item == 0xFFFF && freeSlot == -1) {
+                            freeSlot = j;
+                        }
+                    }
+                    if (j == MAX_INVENTORY_COUNT && freeSlot != -1) {
+                        Savemap.inventory[freeSlot] = id | (count << 9);
+                    }
+                } else {
+                    for (j = 0; j < 0x100; j++) {
+                        if (Savemap.materia[j] == -1) {
+                            Savemap.materia[j] = item - 0x180;
+                            if (--count == 0) {
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+extern u8 D_80082268[];
+
+s32 SysGetLimitCmdId(s32 charId, s32 limitIndex) {
+    u8 unused[0x30];
+    u8* limit;
+    s32 id;
+
+    id = 0x7F;
+    if ((u32)charId < 9) {
+        limit = &D_80082268[limitIndex + 0xC] + charId * 0x38;
+        id = *limit - 0x80;
+    }
+    return id;
+}

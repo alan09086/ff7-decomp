@@ -1,6 +1,7 @@
 #ifndef LIBGPU_H
 #define LIBGPU_H
 #include <types.h>
+#include <libgte.h> /* SVECTOR, for TMD_PRIM */
 
 extern int (*GPU_printf)(); /* printf() object */
 
@@ -544,6 +545,33 @@ typedef struct {
 } TIM_IMAGE;
 
 /*
+ *	TMD Structure
+ */
+typedef struct {
+    u_long id;
+    u_char r0, g0, b0, p0; /* Color of vertex 0 */
+    u_char r1, g1, b1, p1; /* Color of vertex 1 */
+    u_char r2, g2, b2, p2; /* Color of vertex 2 */
+    u_char r3, g3, b3, p3; /* Color of vertex 3 */
+    u_short tpage, clut;   /* texture page ID, clut ID */
+    u_char u0, v0, u1, v1; /* texture corner point */
+    u_char u2, v2, u3, v3;
+
+    /* independent vertex model */
+    SVECTOR x0, x1, x2, x3; /* 3D corner point */
+    SVECTOR n0, n1, n2, n3; /* 3D corner normal vector */
+
+    /* Common vertex model */
+    SVECTOR* v_ofs; /* offset to vertex database */
+    SVECTOR* n_ofs; /* offset to normal database */
+
+    u_short vert0, vert1; /* index of vertex */
+    u_short vert2, vert3;
+    u_short norm0, norm1; /* index of normal */
+    u_short norm2, norm3;
+} TMD_PRIM;
+
+/*
  * Loads a texture pattern from the memory area starting at the address pix into
  * the frame buffer area starting at the address (x, y), and calculates the
  * texture page ID for the loaded texture pattern. The texture pattern size w
@@ -641,6 +669,7 @@ extern int MargePrim(void* p0, void* p1);
 extern int StoreImage(RECT* rect, u_long* p);
 extern int MoveImage(RECT* rect, int x, int y);
 extern int OpenTIM(u_long* addr);
+extern int OpenTMD(u_long* tmd, int obj_no);
 extern OT_TYPE* ClearOTag(OT_TYPE* ot, int n);
 extern OT_TYPE* ClearOTagR(OT_TYPE* ot, int n);
 extern DRAWENV* PutDrawEnv(DRAWENV* env);
@@ -649,6 +678,7 @@ extern DISPENV* PutDispEnv(DISPENV* env);
 extern DISPENV* SetDefDispEnv(DISPENV* env, int x, int y, int w, int h);
 extern DRAWENV* SetDefDrawEnv(DRAWENV* env, int x, int y, int w, int h);
 extern TIM_IMAGE* ReadTIM(TIM_IMAGE* timimg);
+extern TMD_PRIM* ReadTMD(TMD_PRIM* tmdprim);
 
 extern int GetGraphType(void);
 #endif

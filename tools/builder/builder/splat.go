@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/xeeynamo/ff7-decomp/tools/builder/assets"
+	"github.com/xeeynamo/ff7-decomp/tools/builder/assets/raw"
 	"github.com/xeeynamo/ff7-decomp/tools/builder/assets/saveicons"
 	"github.com/xeeynamo/ff7-decomp/tools/builder/assets/tims"
 )
@@ -14,6 +15,7 @@ import (
 var assetHandlers = map[string]assets.Handler{
 	"tim":       tims.Tim{},
 	"saveicons": saveicons.SaveIcons{},
+	"raw":       raw.Raw{},
 }
 
 type SplatOptions struct {
@@ -104,19 +106,19 @@ func findAssetMatches(b BuildConfig, o Overlay) ([]assetMatch, error) {
 		if s, ok := sub[2].(string); ok {
 			name, symbol = s, s+"_"+kind
 		}
-		if i+1 >= len(o.Segments) {
-			return nil, fmt.Errorf("overlay %s: %s subsegment %q has no following subsegment to bound its end", o.Name, kind, name)
-		}
-		end, ok := asInt(o.Segments[i+1][0])
-		if !ok {
-			return nil, fmt.Errorf("overlay %s: %s subsegment %q cannot determine end offset", o.Name, kind, name)
-		}
-
 		if raw == nil {
 			var err error
 			raw, err = os.ReadFile(o.DiskPath)
 			if err != nil {
 				return nil, err
+			}
+		}
+		// The last subsegment ends at the end of the disk image.
+		end := len(raw)
+		if i+1 < len(o.Segments) {
+			end, ok = asInt(o.Segments[i+1][0])
+			if !ok {
+				return nil, fmt.Errorf("overlay %s: %s subsegment %q cannot determine end offset", o.Name, kind, name)
 			}
 		}
 		if end > len(raw) {

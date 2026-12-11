@@ -59,9 +59,14 @@ void FieldRainAddToRender(u_long* ot, LINE_F2* rain, MATRIX* matrix, DR_MODE* ra
 
     PopMatrix();
 
+#ifdef PLATFORM_PSYZ
+    // A native pointer does not fit in the 24 bits of a PS1 primitive tag.
+    addPrim(ot, rainDm);
+#else
     *(u32*)rainDm = (*(u32*)rainDm & 0xFF000000) | (*ot & 0xFFFFFF);
 
     *ot = (*ot & 0xFF000000) | ((u32)rainDm & 0xFFFFFF);
+#endif
 }
 
 void FieldRainUpdate(void) {

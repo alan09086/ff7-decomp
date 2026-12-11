@@ -18,10 +18,34 @@ typedef struct {
 typedef struct {
     /* 0x00 */ u8 unk0[0x2];
     /* 0x02 */ u8 nVerts;
-    /* 0x03 */ u8 unk3[0x15];
+    /* 0x03 */ u8 unk3;
+    /* 0x04 */ u8 nGT4;
+    /* 0x05 */ u8 nGT3;
+    /* 0x06 */ u8 nFT4;
+    /* 0x07 */ u8 nFT3;
+    /* 0x08 */ u8 nF3;
+    /* 0x09 */ u8 nF4;
+    /* 0x0A */ u8 nG3;
+    /* 0x0B */ u8 nG4;
+    /* 0x0C */ u8 unkC[0x2];
+    /* 0x0E */ u16 polygonsOffset;
+    /* 0x10 */ u16 texCoordsOffset;
+    /* 0x12 */ u16 texturesOffset;
+    /* 0x14 */ u16 textureFlagsOffset;
+    /* 0x16 */ u16 unk16; // bytes from prims to the copy for the second draw buffer
     /* 0x18 */ ChocoboPartVerts* verts;
-    /* 0x1C */ u8 unk1C[0x4];
-} ChocoboModelPart; // size:0x20
+    /* 0x1C */ u8* prims; // the primitives, grouped by type in the order of the counts
+} ChocoboModelPart;       // size:0x20
+
+// The size of one draw buffer's primitives of a part. unk16 holds it in PS1
+// bytes; natively every primitive tag is 4 bytes larger.
+#ifdef PLATFORM_PSYZ
+#define CHOCOBO_PART_PRIMS_SIZE(part)                                                                                  \
+    ((part).unk16 +                                                                                                    \
+     4 * ((part).nGT4 + (part).nGT3 + (part).nFT4 + (part).nFT3 + (part).nF3 + (part).nF4 + (part).nG3 + (part).nG4))
+#else
+#define CHOCOBO_PART_PRIMS_SIZE(part) ((part).unk16)
+#endif
 
 typedef struct {
     /* 0x00 */ u16 nValues; // values per frame
@@ -55,7 +79,8 @@ typedef struct {
 } ChocoboModel; // size:0x24
 
 typedef struct {
-    /* 0x0 */ s32 unk0;
+    /* 0x0 */ u8 count;
+    /* 0x1 */ u8 unk1[3];
     /* 0x4 */ ChocoboModel* models;
 } ChocoboModels;
 
@@ -64,15 +89,23 @@ typedef struct {
     /* 0x02 */ s16 unk2;
     /* 0x04 */ s16 speed;
     /* 0x06 */ s16 unk6;
-    /* 0x08 */ u8 unk8[0x8];
+    /* 0x08 */ u8 unk8[0x2];
+    /* 0x0A */ s16 unkA;
+    /* 0x0C */ u8 unkC[0x4];
     /* 0x10 */ s16 unk10;
     /* 0x12 */ s16 unk12;
     /* 0x14 */ s16 unk14;
-    /* 0x16 */ u8 unk16[0x12];
+    /* 0x16 */ u8 unk16[0x2];
+    /* 0x18 */ s32 unk18;
+    /* 0x1C */ u8 unk1C[0x4];
+    /* 0x20 */ s32 unk20;
+    /* 0x24 */ u8 unk24[0x4];
     /* 0x28 */ s16 unk28;
     /* 0x2A */ s16 unk2A;
     /* 0x2C */ s16 unk2C;
-    /* 0x2E */ u8 unk2E[0xC];
+    /* 0x2E */ u8 unk2E[0x4];
+    /* 0x32 */ s16 unk32;
+    /* 0x34 */ u8 unk34[0x6];
     /* 0x3A */ s16 unk3A;
     /* 0x3C */ u8 unk3C[0xC];
     /* 0x48 */ s16 unk48;
@@ -80,7 +113,9 @@ typedef struct {
     /* 0x4C */ s16 unk4C;
     /* 0x4E */ u8 unk4E[0x4];
     /* 0x52 */ s16 unk52;
-    /* 0x54 */ u8 unk54[0xC];
+    /* 0x54 */ u8 unk54[0x4];
+    /* 0x58 */ s16 unk58;
+    /* 0x5A */ u8 unk5A[0x6];
     /* 0x60 */ s16 unk60;
     /* 0x62 */ u8 unk62[0x2];
     /* 0x64 */ s16 unk64;
@@ -89,7 +124,10 @@ typedef struct {
     /* 0x6C */ s32 unk6C;
     /* 0x70 */ s16 unk70;
     /* 0x72 */ s16 unk72;
-    /* 0x74 */ u8 unk74[0x8];
+    /* 0x74 */ s16 unk74;
+    /* 0x76 */ s16 unk76;
+    /* 0x78 */ s16 unk78;
+    /* 0x7A */ u8 unk7A[0x2];
     /* 0x7C */ s16 unk7C;
     /* 0x7E */ s16 unk7E;
     /* 0x80 */ s16 unk80;
@@ -114,7 +152,8 @@ typedef struct {
     /* 0x08 */ SVECTOR p1; // the other edge of the track
     /* 0x10 */ u8 unk10;
     /* 0x11 */ u8 prop; // 1-based index of the ChocoboTrack prop placed on this segment, 0 for none
-    /* 0x12 */ u8 unk12[0x2];
+    /* 0x12 */ u8 unk12;
+    /* 0x13 */ s8 unk13; // bit 7: skip the back faces of the track primitives of this segment
     /* 0x14 */ u8 r;
     /* 0x15 */ u8 g;
     /* 0x16 */ u8 b;
@@ -158,33 +197,15 @@ typedef struct {
     /* 0x4 */ GpuBuffer* cur;
 } GpuBufferPtr; // size:0x8
 
-typedef struct {
-    /* 0x0 */ s32 unk0;
-    /* 0x4 */ u32 pressed;
-    /* 0x8 */ s32 unk8;
-    /* 0xC */ s32 unkC;
-} Unk800B7530; // size:0x10
-
+// A race event. Types 1 to 3 and 10 move the camera (func_800A7CA4); type 2
+// also sets the speed of the selected racer.
 typedef struct {
     /* 0x00 */ s8 type;
-    /* 0x01 */ s8 unk1;
-    /* 0x02 */ u8 unk2[0x8];
-    /* 0x0A */ s16 unkA;
-    /* 0x0C */ u8 unkC[0x8];
-} ChocoboTrackEvent; // size:0x14
-
-typedef struct {
-    /* 0x00 */ s32 unk0;
-    /* 0x04 */ s32 unk4;
-    /* 0x08 */ s32 unk8;
-    /* 0x0C */ s32 unkC;
-    /* 0x10 */ s32 unk10;
-    /* 0x14 */ ChocoboTrackEvent event;
-    /* 0x28 */ s16 unk28;
-    /* 0x2A */ s16 unk2A;
-    /* 0x2C */ s32 unk2C;
-    /* 0x30 */ s32 fadeSpeed; // added to D_800B7514 every frame
-} Unk800F5040;                // size:0x34
+    /* 0x01 */ s8 unk1;     // camera: follow the selected racer; type 2: speed step
+    /* 0x02 */ s16 height;  // camera height above the racer
+    /* 0x04 */ SVECTOR eye; // eye.pad: first segment to draw
+    /* 0x0C */ SVECTOR at;  // at.pad: last segment to draw
+} ChocoboTrackEvent;        // size:0x14
 
 typedef struct {
     /* 0x0 */ s16 x;
@@ -203,14 +224,22 @@ typedef struct {
     /* 0x00 */ s32 count;
     /* 0x04 */ s32 unk4;
     /* 0x08 */ ChocoboTrackSegment* segments;
-    /* 0x0C */ u8 unkC[0x18];
+    /* 0x0C */ u8 unkC[0x4];
+    /* 0x10 */ struct ChocoboTrackG4* quads;
+    /* 0x14 */ u8 unk14[0x4];
+    /* 0x18 */ struct ChocoboTrackG3* tris3;
+    /* 0x1C */ s16* segPrims; // index into prims of the first entry of each segment
+    /* 0x20 */ u32* prims;    // draw list: kind in bits 16 to 23, index in bits 0 to 15, -1 ends it
     /* 0x24 */ s16 nTris;
     /* 0x26 */ u8 unk26[0x2];
     /* 0x28 */ struct ChocoboTri* tris;
-    /* 0x2C */ u8 unk2C[0xC];
+    /* 0x2C */ u8 unk2C[0x4];
+    /* 0x30 */ struct ChocoboTrackSprite* sprites;
+    /* 0x34 */ u8 unk34[0x4];
     /* 0x38 */ ChocoboTrackEvent* events;
-    /* 0x3C */ u8 unk3C[0x4];
+    /* 0x3C */ s32 nNodes;
     /* 0x40 */ ChocoboTrackNode* nodes;
+    /* 0x44 */ struct ChocoboTrackSound* sounds;
 } ChocoboTrack;
 
 typedef struct ChocoboTri {
@@ -219,25 +248,10 @@ typedef struct ChocoboTri {
 } ChocoboTri;              // size:0x24
 
 typedef struct {
-    /* 0x00 */ s32 count;
-    /* 0x04 */ s32 unk4;
-    /* 0x08 */ u32 unk8;
-    /* 0x0C */ ChocoboTrack* track;
-    /* 0x10 */ s32 unk10;
-    /* 0x14 */ s32 unk14;
-    /* 0x18 */ s16 unk18;
-    /* 0x1A */ s16 unk1A;
-    /* 0x1C */ s16 unk1C;
-    /* 0x1E */ s16 unk1E;
-    /* 0x20 */ s32 unk20;
-    /* 0x24 */ s16 unk24;
-} Unk800F5078; // size:0x28
-
-typedef struct {
-    /* 0x00 */ s32 unk0;
-    /* 0x04 */ u8 unk4[0x18];
-    /* 0x1C */ s32 unk1C;
-} Unk800B7A48; // size:0x20
+    /* 0x0 */ s32 unk0; // set: the camera jumps to its target
+    /* 0x4 */ u8 unk4[0x8];
+    /* 0xC */ s32 unkC; // height of the camera racer's ground, averaged
+} Unk800B759C;          // size:0x10
 
 typedef struct {
     ChocoboPrize* entries;
@@ -257,6 +271,14 @@ extern Unk800B1254 D_800B1254;
 extern s32 D_800B7478;
 extern s32 D_800B733C; // id of the last chocobo
 extern ChocoboTrackSegment* D_800B7500;
+// Polygon-buffer alias inside D_80077F64.
+#ifdef PLATFORM_PSYZ
+// Natively D_80077F64 is one C array (src/pc/stubs.c), and the PS1 name of
+// the second 0x1000 bytes of its first buffer is an alias into it.
+#define D_80078F64 (&D_80077F64[0][0x1000])
+#else
+extern s8 D_80078F64[0x1000];
+#endif
 extern s32 D_800B7514;     // screen fade level, 0 is fully visible and 0x100 is black
 extern MATRIX D_800B7544;  // world to screen matrix
 extern SVECTOR D_800B7340; // camera eye
@@ -265,20 +287,42 @@ extern SVECTOR D_800B1348; // eye position the camera moves towards
 extern SVECTOR D_800B1350; // target position the camera moves towards
 extern s32 D_800B7564[6];
 extern Chocobo D_800B75CC[NUM_CHOCOBO + 1];
-extern Unk800B7A48 D_800B7A48;
+extern s32 D_800B7A48;
+extern s32 D_800B7A64;
 extern GpuBufferPtr D_800B66CC;
-extern Unk800B7530 D_800B7530;
-extern Unk800F5040 D_800F5040;
+extern s32 D_800B7530;
+extern u32 D_800B7534; // pad state of this frame
+extern s32 D_800B7538;
+extern s32 D_800B753C;
+extern s32 D_800F5040;
+extern s32 D_800F5044;
+extern s32 D_800F5048;
+extern s32 D_800F504C;
+extern s32 D_800F5050;
+extern ChocoboTrackEvent D_800F5054; // the current race event
+extern s16 D_800F5068;
+extern s32 D_800F5070; // fade speed, added to D_800B7514 every frame
 extern GpuBuffer* D_800F5074;
 extern GpuBuffer D_800B7A68[2];
-extern Unk800F5078 D_800F5078;
+extern s32 D_800F5078; // entries in D_800F50A0
+extern s32 D_800F507C;
+extern u32 D_800F5080; // pad state of the previous frame
+extern ChocoboTrack* D_800F5084;
+extern s32 D_800F5088;
+extern s32 D_800F508C;
+extern s16 D_800F5090;
+extern s16 D_800F5092;
+extern s16 D_800F5094;
+extern s16 D_800F5096;
+extern s32 D_800F5098;
+extern s16 D_800F509C;
 extern ChocoboModel* D_800F50A0[];
 extern s32 D_800B7598;
 extern s32 D_800B74F8;
 extern s32 D_800B74FC;
 extern s32 D_800B747C;
 extern s32 D_800B7594;
-extern s32 D_800B759C;
+extern Unk800B759C D_800B759C;
 extern s32 D_800F5124;
 extern s32 D_800F5034; // next free entry of GpuBuffer::prims
 extern s32 D_800B745C[3];
@@ -302,7 +346,7 @@ void ChocoboUpdateRanking(void);
 void ChocoboSelectRacer(s32);
 void ChocoboUpdateRacer(s32 id);
 void ChocoboSelectRacerAtSegment(s32 id, s32 speed, s32 seg);
-void func_800A6E50(s32);
+void func_800A6E50(s32 arg0);
 void func_800A7CA4(void);
 void func_800A8AE8(void);
 void func_800A9D94(void);
@@ -317,6 +361,6 @@ void func_800AF9E4(ChocoboModel* model, s16 scale, s32 force);
 void ChocoboScalePartVerts(ChocoboModelPart* part, s16 scale, s32 force);
 void func_800AFDBC(ChocoboModelAnim* anim, s16 scale, s32 force);
 s32 ChocoboModelApplyPartRotation(ChocoboModel* model, u8* data);
-void func_800B01B0(ChocoboModelPart*, s32, s32, s32);
+void func_800B01B0(ChocoboModelPart* part, s16 r, s16 g, s16 b);
 
 #endif

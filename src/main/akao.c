@@ -1279,7 +1279,15 @@ void AkaoMusicRestoreChannelsAndConfig(u16 slot) {
     g_AkaoBgmLanes->updateFlags |= AKAO_UPDATE_REVERB;
     src = (u32*)g_AkaoSavedChannels1;
     if (!slot) {
+#ifdef PLATFORM_PSYZ
+        // The PS1 keeps g_AkaoSavedChannels0 right before g_AkaoSavedChannels1,
+        // so the index below names it. Natively the two arrays lie apart, and
+        // the copy read other data into g_Channels (a crash in the sound
+        // update after a battle in field 122, 2026-10-27).
+        src = (u32*)g_AkaoSavedChannels0;
+#else
         src = (u32*)(g_AkaoSavedChannels1 - AKAO_NUM_VOICES);
+#endif
     }
     for (dst = (u32*)g_Channels, i = sizeof(AkaoChannel) * AKAO_NUM_VOICES / 4; i; i--, src++, dst++) {
         *dst = *src;
@@ -2543,6 +2551,16 @@ s32 AkaoExec(void) {
     case AKAO_FADE_PLAY_MUSIC:
     case AKAO_FADE_PLAY_MUSIC_SAVE_CURR:
         data = (u8*)g_AkaoCmd.params[0];
+#ifdef PLATFORM_PSYZ
+        // FMUSC clears nextFieldMusic while the music lock is set, and the
+        // return from a battle plays it anyway. The PS1 reads the bytes at
+        // address 0, which are not "AKAO", and returns -1; natively that read
+        // faults (a random battle in field 118, 2026-10-27).
+        if (data == NULL) {
+            result = -1;
+            break;
+        }
+#endif
         if (data[0] == 'A' && data[1] == 'K' && data[2] == 'A' && data[3] == 'O') {
             data += 4;
             musicId = *(u16*)data;

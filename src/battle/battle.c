@@ -1,253 +1,22 @@
 #include "battle_private.h"
 
-const u8 D_800A0000 = 0;
-const u8 D_800A0001 = 0;
-const u16 D_800A0002 = 0;
-const u8 D_800A0004[] = {
-    0x14, 0x11, 0x00, 0x00, 0x1D, 0x00, 0x00, 0x00, 0x1F, 0x00, 0x00, 0x00, 0x21, 0x37, 0x00, 0x00, 0x22, 0x00, 0x06,
-    0x00, 0x26, 0x00, 0x12, 0x04, 0x21, 0x0A, 0x00, 0x00, 0x21, 0x09, 0x00, 0x00, 0x28, 0xB1, 0x00, 0x20, 0x2A, 0x11,
-    0x00, 0x00, 0x2C, 0x90, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x1E, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x24, 0x11, 0x04, 0x00, 0x00, 0x11, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00,
-    0x00, 0x00, 0x00, 0x00, 0x1D, 0x00, 0x00, 0x00, 0x1F, 0x00, 0x00, 0x00, 0x21, 0x00, 0x00, 0x00, 0x15, 0x11, 0x00,
-    0x00, 0x16, 0x11, 0x00, 0x10, 0x1C, 0x11, 0x02, 0x00, 0x18, 0x11, 0x00, 0x10, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-    0x00, 0x00, 0x00, 0x2E, 0x04, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
-// opcode-byte program for BattleCmdScriptDispatch's dispatch loop: a 0x1F-delimited
-// stream of per-command opcode sequences, sliced by g_BattleCmdOpcodeOffs[cmdIndex]
-// (see BattleCmdScriptInitTbl) into per-command runs; each byte indexes g_BattleCmdOpcodeJmpTbl
-// (function-pointer table) for BattleCmdScriptDispatch to jalr through in order
-const u8 g_BattleCmdOpcodeStream[] = {
-    0x1F, 0x0E, 0x09, 0x1F, 0x00, 0x0C, 0x09, 0x1F, 0x01, 0x0C, 0x09, 0x1F, 0x02, 0x0D, 0x09, 0x1F, 0x1E, 0x09, 0x1F,
-    0x0A, 0x16, 0x09, 0x1F, 0x1D, 0x09, 0x1F, 0x19, 0x09, 0x1F, 0x0E, 0x1C, 0x09, 0x1F, 0x0E, 0x1B, 0x09, 0x1F, 0x1A,
-    0x09, 0x1F, 0x17, 0x1F, 0x03, 0x0C, 0x09, 0x1F, 0x1F, 0x1F, 0x1F, 0x0E, 0x09, 0x1F, 0x04, 0x0B, 0x0F, 0x1F, 0x05,
-    0x1F, 0x06, 0x0C, 0x09, 0x1F, 0x00, 0x0C, 0x09, 0x1F, 0x01, 0x0C, 0x09, 0x1F, 0x02, 0x0D, 0x09, 0x1F, 0x0E, 0x09,
-    0x1F, 0x12, 0x0E, 0x09, 0x1F, 0x0E, 0x18, 0x09, 0x1F, 0x10, 0x0E, 0x09, 0x1F, 0x1F, 0x1F, 0x1F, 0x1F, 0x07, 0x0C,
-    0x09, 0x1F, 0x08, 0x1F, 0x11, 0x1F, 0x13, 0x09, 0x1F, 0x14, 0x1F, 0x15, 0x0F, 0x1F, 0x00, 0x00, 0x00};
-const s32 D_800A0108 = 21;
-const s32 D_800A010C[] = {2, 22, 3, 23, 4};
-
-// entrypoint
-INCLUDE_ASM("asm/us/battle/nonmatchings/battle", BATTLE_Main);
-
-// per-command opcode dispatcher: reads cmdIndex from the turn context
-// (g_CurrentAction->unkC), looks up its opcode-sequence start via
-// g_BattleCmdOpcodeOffs[cmdIndex] into g_BattleCmdOpcodeStream, then for each byte until the 0x1F
-// delimiter, jalr's through g_BattleCmdOpcodeJmpTbl[opcode]. After each call, checks
-// D_80062F14 -- if it goes >= 0 the whole sequence aborts immediately
-// (handler requested a suspend, e.g. to wait on an animation), otherwise
-// continues to the next opcode byte
-INCLUDE_ASM("asm/us/battle/nonmatchings/battle", BattleCmdScriptDispatch);
-
-static void BattleSetFocusedActor(s32 arg0) {
-    s32 i;
-
-    if (D_800E7A38 != -1) {
-        if (D_800E7A38 == arg0) {
-            return;
-        }
-        for (i = 0; i < LEN(g_BattleSceneContext.actionQueue); i++) {
-            if (g_BattleSceneContext.actionQueue[i].priority == 6 &&
-                g_BattleSceneContext.actionQueue[i].unitID == D_800E7A38) {
-                break;
-            }
-        }
-        if (i == LEN(g_BattleSceneContext.actionQueue)) {
-            g_BattleWork.turn[D_800E7A38].unk2A++;
-            BattleReqReturnReservedItems(*(s16*)&D_800E7A38);
-            BattleQueueEvent(0, D_800E7A38, 0, 0);
-        }
-    }
-    D_800E7A38 = arg0;
-}
-
-static void func_800A23BC(s32 arg0) {
-    if (D_800E7A38 == arg0) {
-        D_800E7A38 = -1;
-    }
-}
-
-// Executes the next queued action from the lowest non-empty priority tier
-// below numPriorities, restarting from tier 0 after a unit's AI script runs.
-// Returns 1 if every tier was empty.
-s32 BattleBattleActionQueueExecute(s32 numPriorities) {
-    s32 rescan;
-    s32 forceAction;
-    s32 slot;
-    s32 priority;
-    s32 i;
-    s32 j;
-
-    do {
-        rescan = 0;
-        for (priority = 0; priority < numPriorities; priority++) {
-            g_BattleSceneContext.currentQueuePriority = priority;
-            if (g_BattleSceneContext.nextOrderToExecute[priority] == g_BattleSceneContext.nextOrderToAssign[priority]) {
-                continue;
-            }
-
-            // Each tier is a FIFO: find the entry holding this tier's next order
-            // number (see BattleCopyBattleActionToBattleQueue for the enqueue side)
-            for (i = 0; i < LEN(g_BattleSceneContext.actionQueue); i++) {
-                if (g_BattleSceneContext.actionQueue[i].priority == priority &&
-                    (u8)g_BattleSceneContext.actionQueue[i].orderInPriority ==
-                        g_BattleSceneContext.nextOrderToExecute[priority]) {
-                    g_BattleSceneContext.currentAction = g_BattleSceneContext.actionQueue[i];
-                    g_BattleSceneContext.actionQueue[i].priority = 0xFF;
-                    break;
-                }
-            }
-
-            g_BattleSceneContext.nextOrderToExecute[priority]++;
-
-            if (i == LEN(g_BattleSceneContext.actionQueue)) {
-                continue;
-            }
-
-            slot = g_BattleSceneContext.currentAction.unitID;
-            if (slot == -1) {
-                break;
-            }
-
-            if (slot != 3) {
-                if (g_BattleState.combatant[slot].actorId == -1) {
-                    break;
-                }
-
-                if (priority > 0 && g_BattleState.combatant[slot].status & STATUS_DEATH) {
-                    break;
-                }
-
-                if (priority >= 5) {
-                    if ((u16)g_BattleWork.turn[slot].atbIncrement == 0) {
-                        g_BattleSceneContext.subActionSlots[slot] = g_BattleSceneContext.currentAction;
-                        break;
-                    }
-
-                    BattleSetFocusedActor(slot);
-                }
-            }
-
-            forceAction = 0;
-            if ((s8)g_BattleSceneContext.currentAction.actionType == -1) {
-                s32 attackId = 0;
-
-                if (slot >= START_ENEMY) {
-                    SceneEnemy* enemy = g_BattleWork.turn[slot].enemy;
-                    s32 status = g_BattleState.combatant[slot].status;
-                    if (status & STATUS_SILENCE) {
-                        if (!(enemy->unk9A & 1)) {
-                            forceAction = 1;
-                        }
-                    }
-                    if (status & STATUS_BERSERK) {
-                        forceAction = 1;
-                    }
-
-                    if (forceAction) {
-                        attackId = enemy->manipAttackIDs[0];
-                    }
-                }
-
-                if (g_BattleState.combatant[slot].status & STATUS_MANIPULATE) {
-                    break;
-                }
-
-                if (forceAction) {
-                    BattleAddBattleActionToBattleQueue(slot, 2, 0x20, BattleGetAttackIdInSceneByAttackId(attackId), 0);
-                } else if (g_BattleState.combatant[slot].stateFlags & 0x10) {
-                    func_800A32C0(1);
-                    BattleRunUnitScript(slot, 1, 2);
-
-                    // The main script's actions are queued at tier 2 (last argument above);
-                    // an empty tier 2 means it queued nothing
-                    if (g_BattleSceneContext.nextOrderToExecute[2] == g_BattleSceneContext.nextOrderToAssign[2]) {
-                        BattleSetFocusedActor(slot);
-                    }
-                    rescan = 1;
-                }
-            } else {
-                if (g_BattleState.setupFlags & 8) {
-                    for (j = 0; j < NUM_PARTY; j++) {
-                        BattleQueueEvent(0, j, 4, 0);
-                    }
-                }
-
-                if (slot < NUM_PARTY && g_BattleSceneContext.currentAction.priority >= 5U &&
-                    g_BattleState.combatant[slot].status & STATUS_BERSERK) {
-                    g_BattleSceneContext.currentAction.actionType = BattleGetBerserkToadAttackTypeId(slot);
-                    g_BattleSceneContext.currentAction.attackIndex = 0;
-                    g_BattleSceneContext.currentAction.targetMask = 0;
-                    BattleInvalidateQueuedMessages(slot, 6);
-                }
-
-                BattleCmdScriptDispatch(&g_BattleSceneContext.currentAction);
-            }
-
-            BattleExecFormationAIScripts();
-            break;
-        }
-    } while (rescan);
-
-    if (priority == numPriorities) {
-        BattleSetFocusedActor(-1);
-    }
-    return priority == numPriorities;
-}
-
-void BattleCmdScriptInitTbl(void) {
-    s32 next;
-    s32* out;
-    u32 i;
-    u32 delim;
-
-    i = 0;
-    next = 0;
-    delim = CMD_OPCODE_DELIM;
-    out = g_BattleCmdOpcodeOffs;
-    for (; i < 0x6D; i++) {
-        if (i == next) {
-            *out++ = i;
-        }
-        if (g_BattleCmdOpcodeStream[i] == delim) {
-            next = i + 1;
-        }
-    }
-}
-
-void BattleCheckAllLucky7s(void) {
-    s32 i;
-
-    for (i = 0; i < NUM_PARTY; i++) {
-        if (g_BattleState.combatant[i].curHP == 7777 && !(g_BattleWork.turn[i].turnFlags & 0x80)) {
-            if ((*D_800F7DE2)++ < 64) {
-                g_BattleWork.turn[i].turnFlags |= 0x80;
-                BattleAddBattleActionToBattleQueue(i, 1, 1, 0, 0);
-            }
-        }
-    }
-}
-
-INCLUDE_ASM("asm/us/battle/nonmatchings/battle", func_800A2974);
-
-static void func_800A2B28(s32 arg0) {
-    if (arg0 & 1) {
-        g_CurrentAction->unk90 |= 0x80;
-    }
-    if (arg0 & 2) {
-        g_CurrentAction->unk90 |= 0x40;
-    }
-    if (arg0 & 8) {
-        g_CurrentAction->unk90 |= 0x04;
-    }
-    if (arg0 & 0x10) {
-        g_CurrentAction->unk90 |= 0x800;
-    }
-    if (arg0 & 0xE0) {
-        g_CurrentAction->unkE8 = (arg0 >> 5) * 10;
-    }
-}
-
-INCLUDE_ASM("asm/us/battle/nonmatchings/battle", func_800A2BF4);
+// The third object of the overlay: code from func_800A2CC4, .rodata from
+// 0x800A01A8. The code before it is in battle_main.c (BATTLE_Main to
+// func_800A2B28) and battle_2BF4.c (func_800A2BF4).
+extern s32 D_80062F14;
+extern s32 D_80062F54;
+void func_80014578(s32 fileNo, void* dst, void (*cb)(void));
+void func_800A345C(void);
+s32 func_800A35F8(void);
+s32 BattleRunEscapeSequence(void);
+u8 func_800A4B3C(s32 index, s32 arg1);
+void BattleProcessEventQueue(s32 queue);
+s32 func_800AF65C(void);
+void BattleProcessTimers(void);
+void func_800A23BC(s32 arg0);
+s32 BattleGetRndItemIdForSteal(SceneEnemy* enemyData, s32 kind, s32 always, s32 multiplier);
+void BattleAddStringToDisplay(s32 arg0, s32 arg1, s32 arg2, s16* args);
+void func_800A2974(void);
 
 static void BattleQueueEffect(
     s32 actorId, s32 animeId, s32 actioId, s32 effectParam, s32 arg4, s32 flags, s32 statusMask);
@@ -264,7 +33,7 @@ static s32 func_800A2D0C(void) {
     return D_800A01A8[g_CurrentAction->unkCC];
 }
 
-static void func_800A2D68(u8 arg0) {
+static void func_800A2D68(s32 arg0) {
     s32 i;
 
     for (i = 0; i < 8; i++) {
@@ -275,7 +44,23 @@ static void func_800A2D68(u8 arg0) {
     }
 }
 
-INCLUDE_ASM("asm/us/battle/nonmatchings/battle", func_800A2DB0);
+// Morph: gives the attacker the morph item of the enemy target, once per enemy.
+void func_800A2DB0(void) {
+    u16 item;
+
+    if (g_CurrentAction->targetId >= 4 && !(g_BattleWork.turn[g_CurrentAction->targetId].turnFlags & 0x10)) {
+        item = g_BattleSceneContext.enemy[g_BattleData.activeEncounter.formation[g_CurrentAction->targetId - 4].enemyID]
+                   .morphItem;
+        if (item != 0xFFFF) {
+            if (g_BattleData.actors[g_CurrentAction->targetId].D_801636BC <= 0x10) {
+                g_BattleData.actors[g_CurrentAction->targetId].D_801636BC = 7;
+            }
+            BattleQueueEvent(0, g_CurrentAction->actorId, 3, item);
+            BattleAddStringToDisplay(g_CurrentAction->actorId, 0x56, 1, (s16*)&item);
+            g_BattleWork.turn[g_CurrentAction->targetId].turnFlags |= 0x10;
+        }
+    }
+}
 
 static void func_800A2EFC(void) {
     D_800F3950 = g_BattleActionQueueIndex;
@@ -311,7 +96,7 @@ static BattleQueueTargetEntry* BattleQueue2GetPtr(void) {
     return ptr;
 }
 
-static void BattleDropSupersededQueuedActions(void) {
+void BattleDropSupersededQueuedActions(void) {
     s32 slot[NUM_BATTLE_ACTOR];
     s32 i;
     s32 actor;
@@ -360,11 +145,11 @@ void func_800A31A0(s32 arg0, s32 arg1, s32 arg2, s32 arg3) {
     unk->targetIndex = -1;
 }
 
-static void func_800A3208(s8 arg0, s8 arg1) {
+static void BattleSetLastMsgTimeAndSfx(s32 msgDisplayTime, s32 playSfx) {
     if (g_BattleActionQueueIndex != 0) {
         BattleActionQueueEntry* ptr = &g_BattleActionQueue[g_BattleActionQueueIndex - 1];
-        ptr->unk3 = arg0;
-        ptr->unk2 = arg1;
+        ptr->unk3 = msgDisplayTime;
+        ptr->unk2 = playSfx;
     }
 }
 
@@ -390,7 +175,7 @@ void BattleQueueEvent(s32 arg0, s32 arg1, s32 arg2, s32 arg3);
 static s32 func_800A37F8(s32 arg0);
 static s32 func_800A4A80(void);
 
-static void func_800A32C0(s32 arg0) {
+void func_800A32C0(s32 arg0) {
     s32 var_a3;
 
     if (g_BattleSceneContext.atbWaitMode != 0) {
@@ -436,7 +221,7 @@ void BattleRunFrame(void) {
     }
 }
 
-static void func_800A345C(void) {
+void func_800A345C(void) {
     if (g_BattleActionQueueIndex) {
         BattleRunFrame();
     }
@@ -467,9 +252,85 @@ static void func_800A34CC(s32 arg0, s32 arg1, s32 arg2, s32 arg3) {
     }
 }
 
-INCLUDE_ASM("asm/us/battle/nonmatchings/battle", func_800A3534);
+// Copies the HP and MP of an impact record to a party member's turn work.
+void func_800A3534(s32 arg0, s16 index) {
+    s32 target;
 
-INCLUDE_ASM("asm/us/battle/nonmatchings/battle", func_800A35F8);
+    if (index >= 0) {
+        target = D_800F9F3C[index].targetId;
+        if ((u32)target < NUM_PARTY) {
+            if (g_BattleState.combatant[target].maxHP >= D_800F9F3C[index].currentHp) {
+                g_BattleWork.turn[target].prevHP = D_800F9F3C[index].currentHp;
+            }
+            if (g_BattleState.combatant[target].maxMP >= D_800F9F3C[index].currentMp) {
+                g_BattleWork.turn[target].prevMP = D_800F9F3C[index].currentMp;
+            }
+        }
+    }
+}
+
+void SysGzipSetDataBlock(u8* arg0);
+u16 SysGzipGetType(void);
+u32 SysGzipPackDecompressNextBlock(u8* dst);
+void SysLoadUncompressImg(u8* tim);
+static s32 BattleRunToResultScreen(void);
+
+// Battle arena: loads the next round's data, writes the party's HP and MP back
+// to the savemap, and picks one of the follow-up scenes at random.
+s32 func_800A35F8(void) {
+    s32 next;
+    s32 mask;
+    s32 i;
+    s32 j;
+    s32 kind;
+    s32 pick;
+    s32 id;
+    u8* dst;
+
+    next = 0xFFFF;
+    mask = 0;
+    for (i = 0; i < 4; i++) {
+        if (g_BattleData.activeEncounter.setup.D_8016361C[i] != 0xFFFF) {
+            mask |= 1 << i;
+        }
+    }
+    if (mask) {
+        func_80014578(9, (void*)0x801C0000, 0);
+        SystemCdWaitCallback(BattleRunFrame);
+        SysGzipSetDataBlock((u8*)0x801C0000);
+        while (1) {
+            kind = SysGzipGetType();
+            if (kind == 0xFFFF) {
+                break;
+            }
+            dst = (u8*)0x801B0000 + kind * 0x8000;
+            SysGzipPackDecompressNextBlock(dst);
+            if (kind == 1) {
+                SysLoadUncompressImg(dst);
+            }
+        }
+        pick = SysGetLsbNumber(SysSelectRandomBit(mask));
+        for (i = 0; i < 3; i++) {
+            id = Savemap.partyID[i];
+            for (j = 0; j < 9; j++) {
+                if (Savemap.party[j].char_id == id) {
+                    Savemap.party[j].curHP = g_BattleState.combatant[i].curHP;
+                    Savemap.party[j].curMP = g_BattleState.combatant[i].curMP;
+                    break;
+                }
+            }
+        }
+        g_BattleData.isMultiBattle++;
+        if (g_BattleData.isMultiBattle < 8) {
+            if (BattleRunToResultScreen()) {
+                next = g_BattleData.activeEncounter.setup.D_8016361C[pick];
+            } else {
+                g_BattleState.cycleFlags |= 4;
+            }
+        }
+    }
+    return next;
+}
 
 static s32 func_800A37F8(s32 arg0) {
     if (arg0 >= 0) {
@@ -508,7 +369,143 @@ static s32 func_800A3828(void) {
     return ret;
 }
 
-INCLUDE_ASM("asm/us/battle/nonmatchings/battle", func_800A38FC);
+extern s32 D_800F39E8;
+void BattleAdvanceTimers(void);
+void BattleReturnReservedItems(void);
+void func_800B0234(void);
+static void func_800A4D2C(s32 arg0);
+
+void func_800A38FC(void) {
+    const u16 escapePadKeys = PAD_L1 | PAD_R1;
+    u16 padKeys = g_Pad0Keys;
+    s32 i;
+
+    BattleProcessEventQueue(0);
+    D_800F7DE8 |= 1;
+
+    if (!func_800A3828()) {
+        D_800F7DE8 &= ~1;
+
+        if (g_BattleSceneContext.escapeCounter1 &&
+            g_BattleSceneContext.escapeCounter1 == g_BattleSceneContext.escapeCounter2) {
+            if ((padKeys & escapePadKeys) == escapePadKeys) {
+                g_BattleSceneContext.pad1E6A++;
+            }
+
+            g_BattleSceneContext.pad1E6C++;
+            g_BattleSceneContext.escapeSubCounter += g_BattleSceneContext.battleSpeed;
+
+            // Each time the counter exceeds 8192, if L1+R1 were held for more than half the
+            // ticks, lower escapeCounter1 (25% chance unless preemptive/side attack)
+            if (g_BattleSceneContext.escapeSubCounter > 0x2000) {
+                g_BattleSceneContext.escapeSubCounter -= 0x2000;
+
+                if (g_BattleSceneContext.pad1E6C < g_BattleSceneContext.pad1E6A * 2 &&
+                    (g_BattleSceneContext.unk1E8C < 0x4000 || g_BattleSceneContext.encounterType == SETUP_PREEMPTIVE ||
+                     g_BattleSceneContext.encounterType == SETUP_SIDE_ATTACK)) {
+                    g_BattleSceneContext.escapeCounter1--;
+                }
+
+                g_BattleSceneContext.pad1E6C = 0;
+                g_BattleSceneContext.pad1E6A = 0;
+            }
+        }
+
+        BattleAdvanceTimers();
+
+        {
+            BattleContext* context = (BattleContext*)&g_BattleWork;
+
+            for (i = 0; i < NUM_BATTLE_ACTOR; i++) {
+                BattleTurnWork* turnWork;
+                s32 atbIncrement;
+                s32 atbGauge;
+
+                // ATB gauges only fill for party members in unitPresentMask, or enemies whose bit in unk15C is set
+                if (!((((g_BattleData.unitPresentMask | 0x3F0) & (g_BattleData.unk15C | 7)) >> i) & 1)) {
+                    continue;
+                }
+
+                turnWork = &context->work.turn[i];
+                atbIncrement = (u16)turnWork->atbIncrement;
+                atbGauge = turnWork->atbGauge;
+                if (atbGauge == 0xFFFF) {
+                    continue;
+                }
+
+                if (turnWork->limitSpeedFlag & 1) {
+                    atbIncrement *= 4;
+                }
+
+                if ((BATTLE_CONTEXT_SCENE(context).manipulatedUnitMask >> i) & 1) {
+                    atbIncrement = 0;
+                }
+
+                atbGauge += atbIncrement;
+                if (atbGauge > 0xFFFF) {
+                    atbGauge = 0xFFFF;
+                }
+
+                turnWork->atbGauge = atbGauge;
+                if (atbGauge != 0xFFFF) {
+                    continue;
+                }
+
+                // A party member with the stateFlags 0x10 bit set will also meet this condition
+                if (i >= NUM_PARTY || (g_BattleState.combatant[i].stateFlags & 0x10)) {
+                    func_800A4350(i, -1, 0, 0);
+                } else if ((BATTLE_CONTEXT_SCENE(context).disabledUnitMask >> i) & 1) {
+                    func_800A4350(i, BattleGetBerserkToadAttackTypeId(i), 0, 0);
+                } else {
+                    func_800A4D2C(i);
+                    BATTLE_CONTEXT_SCENE(context).activeUnitCmdMask |= 1 << i;
+                }
+
+                turnWork->limitSpeedFlag &= ~1;
+                D_800F39E0 |= 2;
+            }
+        }
+    }
+
+    func_800B0234();
+
+    for (i = 0; i < NUM_PARTY; i++) {
+        ActiveCharacterData* charData = &g_ActiveCharacters[i];
+        s32 targetGauge = g_BattleWork.party[i].limitBarUI;
+        s32 curGauge = charData->unk1A >> 8;
+
+        // Automatically fill over time the limit bar gauge with the SETUP_NO_VICTORY_POSE
+        // flag. This might be used for the final fight between Cloud and Sephiroth.
+        if (g_BattleState.setupFlags & SETUP_NO_VICTORY_POSE) {
+            targetGauge = (D_800F39E8 * 255) / g_BattleState.arenaRound;
+            if (targetGauge > 255) {
+                targetGauge = 255;
+            }
+        }
+
+        if (curGauge >= targetGauge) {
+            continue;
+        }
+
+        curGauge += 4;
+        if (curGauge > targetGauge) {
+            curGauge = targetGauge;
+        }
+
+        if (curGauge == 255) {
+            BattleEnableLimitToPlayerWithSpeed(i);
+            BattleQueueEvent(1, i, 1, 0);
+        }
+
+        charData->unk1A = curGauge << 8;
+    }
+
+    for (i = 0; i < NUM_PARTY; i++) {
+        g_ActiveCharacters[i].atbTimer = g_BattleWork.turn[i].atbGauge;
+    }
+
+    BattleReturnReservedItems();
+}
 
 static void BattleCopyBattleActionToBattleQueue(BattleActionEntry* action) {
     s32 priorityTier;
@@ -532,7 +529,7 @@ static void BattleCopyBattleActionToBattleQueue(BattleActionEntry* action) {
     }
 }
 
-static void BattleAddBattleActionToBattleQueue(s32 unitId, s32 prio, s32 type, s32 index, s32 target) {
+void BattleAddBattleActionToBattleQueue(s32 unitId, s32 prio, s32 type, s32 index, s32 target) {
     BattleActionEntry battleAction;
 
     battleAction.unitID = unitId;
@@ -543,7 +540,115 @@ static void BattleAddBattleActionToBattleQueue(s32 unitId, s32 prio, s32 type, s
     BattleCopyBattleActionToBattleQueue(&battleAction);
 }
 
-INCLUDE_ASM("asm/us/battle/nonmatchings/battle", func_800A3ED0);
+extern s32 D_800F39E8;
+extern s32 D_80062F60;
+static s32 BattleAddMessageToStringBuffer(u8* src, u16* args);
+static s32 BattleUnitGetPendingConstTicks(s32 arg0);
+
+// Once per frame: shows the engine error banner, or tracks the escape input,
+// drains the queued actions and sets each unit's idle animation and timers.
+void func_800A3ED0(void) {
+    u16 args[2];
+    BattleTurnWork* turn;
+    BattleUnit* unit;
+    ActiveCharacterData* chr;
+    s32 holdEscape;
+    s32 mask;
+    s32 i;
+    s32 bit;
+    s32 count;
+    s32 id;
+    s32 anim;
+    s32 status;
+    s32 lowHp;
+    s32 ticks;
+
+    D_800F39E8++;
+    holdEscape = (g_Pad0Keys & 0xC) == 0xC;
+    mask = 0;
+    if (D_80062F14 >= 0x100) {
+        count = D_80062F60++;
+        id = (count / 32) % 3 + 0x6E;
+        args[0] = D_80062F54;
+        args[1] = D_80062F14 & 0xFF;
+        BattleBannerSetEncounterString(BattleAddMessageToStringBuffer((u8*)SysGetKernBattleTextPtr(id), args) + 0x100);
+        return;
+    }
+    g_BattleSceneContext.unk1E8C = SysRandomTwoBytes();
+    BattleProcessEventQueue(1);
+    for (i = 0; i < NUM_PARTY; i++) {
+        bit = 1 << i;
+        if ((g_BattleState.playerUnitMask & bit) && (u16)g_BattleWork.turn[i].atbIncrement == 0) {
+            mask |= bit;
+        }
+    }
+    if (g_BattleState.cycleFlags == 0 && holdEscape) {
+        if (!(g_BattleData.flags & 8) && mask != g_BattleState.playerUnitMask && g_BattleData.unk174 < 2) {
+            if (g_BattleSceneContext.escapeCounter2 != g_BattleSceneContext.escapeCounter1 &&
+                g_BattleSceneContext.escapeCounter1 == 0) {
+                g_BattleState.cycleFlags |= 4;
+                for (i = 0; i < NUM_PARTY; i++) {
+                    g_BattleState.combatant[i].unk16 = 0xD;
+                }
+            }
+            g_BattleSceneContext.escapeCounter2 = g_BattleSceneContext.escapeCounter1;
+        } else {
+            BattleBannerSetEncounterString(0x36);
+        }
+    }
+    if (g_BattleSceneContext.lucky7777ActionParam != 0) {
+        BattleBannerSetEncounterString((s16)g_BattleSceneContext.lucky7777StringID);
+        g_BattleSceneContext.lucky7777ActionParam--;
+    }
+    while (D_800F39D8 != D_800F39DC) {
+        BattleCopyBattleActionToBattleQueue((BattleActionEntry*)&D_800F3958[D_800F39D8]);
+        D_800F39D8 = (D_800F39D8 + 1) & 0xF;
+    }
+    for (i = 0; i < NUM_PARTY; i++) {
+        chr = &g_ActiveCharacters[i];
+        unit = &g_BattleState.combatant[i];
+        lowHp = chr->hp * 4;
+        lowHp = lowHp < chr->baseHp;
+        anim = (u8)unit->unk16;
+        status = g_BattleData.actors[i].D_801636C4;
+        if (status & 1) {
+            anim = 2;
+        } else if (g_BattleState.cycleFlags == 0 && anim == 0) {
+            if (lowHp || (status & 0x0E20008C)) {
+                anim = 1;
+            }
+            if (holdEscape && !((mask >> i) & 1)) {
+                anim = 0xD;
+            }
+        }
+        unit->idleActionId = anim;
+    }
+    for (i = 0; i < NUM_BATTLE_ACTOR; i++) {
+        turn = &g_BattleWork.turn[i];
+        ticks = 0xFF;
+        if (g_BattleData.actors[i].D_801636C4 & 0x200000) {
+            ticks = turn->statusTimers[TIMER_D_SENTENCE];
+            if (ticks != 0xFF) {
+                ticks -= BattleUnitGetPendingConstTicks(i);
+            }
+            if (ticks < 0) {
+                ticks = 0;
+            }
+        }
+        g_BattleData.actors[i].D_801636BA = ticks;
+        ticks = 0xFF;
+        if (g_BattleData.actors[i].D_801636C4 & 0x2000) {
+            ticks = turn->statusTimers[TIMER_SLOW_NUMB] - BattleUnitGetPendingConstTicks(i);
+            if (ticks < 0) {
+                ticks = 0;
+            }
+        }
+        g_BattleData.actors[i].D_801636BB = ticks;
+    }
+    for (i = 0; i < NUM_PARTY; i++) {
+        g_BattleData.actors[i].idleActionId = g_BattleState.combatant[i].idleActionId;
+    }
+}
 
 static void func_800A4D88(s32 arg0);
 static void BattleAddUnitReservedItem(s16 arg0, s16 arg1);
@@ -737,7 +842,7 @@ static s32 BattleRunToResultScreen(void) {
     return ret;
 }
 
-static s32 BattleRunEscapeSequence(void) {
+s32 BattleRunEscapeSequence(void) {
     s32 ret;
     s32 i;
 
@@ -799,7 +904,7 @@ void BattleActionType14(void) {
     }
 }
 
-static u8 func_800A4B3C(s32 index, s32 arg1) {
+u8 func_800A4B3C(s32 index, s32 arg1) {
     if (arg1 != -1) {
         g_BattleModels[index].boneIndices[0] = arg1;
     }
@@ -808,9 +913,15 @@ static u8 func_800A4B3C(s32 index, s32 arg1) {
 
 static void func_800A4B9C(void) {}
 
-INCLUDE_ASM("asm/us/battle/nonmatchings/battle", BattleInitCharCmdState);
+void BattleInitCharCmdState(s32 slot) {
+    D_800F39F0[slot] = g_ActiveCharacters[slot].commandMenu[0];
+    D_800F3A04[slot] = D_800F39F0[slot];
+    D_800F3A04[slot].id = CMD_ATTACK;
+    D_800F3A04[slot].initialCursorAction = (g_BattleWork.turn[slot].turnFlags & 2) ? 0 : 7;
+    D_800F3A04[slot].targetFlags = g_BattleWork.setup[slot].targetFlags;
+}
 
-static s32 BattleGetBerserkToadAttackTypeId(s32 arg0) { return D_800F39F0[arg0][0]; }
+s32 BattleGetBerserkToadAttackTypeId(s32 arg0) { return D_800F39F0[arg0].id; }
 
 static s32 BattleGetManipIdByPlayerUnitId(s32 arg0) {
     s32 temp_v1;
@@ -893,11 +1004,199 @@ static void BattleEnableLimitToPlayerWithoutSpeed(s32 turnIdx) {
     g_BattleWork.turn[turnIdx].hasLimitBreak |= 1;
 }
 
-INCLUDE_ASM("asm/us/battle/nonmatchings/battle", func_800A4F60);
+void func_800A5250(s32 actor, u32 status);
+s32 func_800A50E0(s32 actor, s32 status, s32 start, s32 count);
+// Clears one pending refresh bit of a party member's command menu and runs
+// that refresh: 0 the command list, 1 the spells, 2 the summons, 3 the enemy
+// skills. Bits 5 to 7 mark a magic section with nothing selectable.
+void func_800A4F60(s32 actor, s32 section) {
+    s32 flags;
+    s32 status;
 
-INCLUDE_ASM("asm/us/battle/nonmatchings/battle", func_800A50E0);
+    if (actor < NUM_PARTY) {
+        flags = g_BattleWork.turn[actor].hasLimitBreak;
+        if ((flags >> section) & 1) {
+            status = g_BattleData.actors[actor].D_801636C0;
+            flags &= ~(1 << section);
+            g_BattleWork.turn[actor].hasLimitBreak = flags;
+            switch (section) {
+            case 0:
+                func_800A5250(actor, status);
+                break;
+            case 1:
+                g_BattleWork.turn[actor].hasLimitBreak = flags & ~0x20;
+                if (func_800A50E0(actor, status, 0, 0x38)) {
+                    g_BattleWork.turn[actor].hasLimitBreak |= 0x20;
+                }
+                break;
+            case 2:
+                g_BattleWork.turn[actor].hasLimitBreak = flags & ~0x40;
+                if (func_800A50E0(actor, status, 0x38, 0x10)) {
+                    g_BattleWork.turn[actor].hasLimitBreak |= 0x40;
+                }
+                break;
+            case 3:
+                g_BattleWork.turn[actor].hasLimitBreak = flags & ~0x80;
+                if (func_800A50E0(actor, status, 0x48, 0x18)) {
+                    g_BattleWork.turn[actor].hasLimitBreak |= 0x80;
+                }
+                break;
+            }
+        }
+    }
+}
 
-INCLUDE_ASM("asm/us/battle/nonmatchings/battle", func_800A5250);
+// Refreshes the target and menu flags of one section of an actor's magic list
+// (count entries from start). An entry is selectable when the actor has the MP,
+// has uses left, and is not silenced; a toad may cast only spell 10. Returns 1
+// when no entry of the section is selectable.
+s32 func_800A50E0(s32 actor, s32 status, s32 start, s32 count) {
+    MagicRecord* list;
+    s32 allDisabled;
+    s32 notSilenced;
+    s32 notToad;
+    s32 mp;
+    s32 i;
+    s32 flags;
+    s32 index;
+    s32 targetFlags;
+    s32 blocked;
+
+    allDisabled = 1;
+    notSilenced = !(status & 0x80);
+    notToad = !(status & 0x800);
+    mp = g_BattleWork.turn[actor].prevMP;
+    list = &g_ActiveCharacters[actor].enabledMagic[start];
+    for (i = 0; i < count; i++) {
+        flags = 2;
+        if (list[i].id != 0xFF) {
+            index = list[i].id + start;
+            targetFlags = D_800708C4[index].targetFlags;
+            blocked = 0;
+            if (index < 0x38) {
+                if (targetFlags & 8) {
+                    if (list[i].quadraAttacksLeft == 0 && list[i].allAttacksLeft == 0) {
+                        targetFlags &= 0xF3;
+                    }
+                    if (targetFlags & 8) {
+                        flags |= 0x10;
+                    }
+                }
+                if (list[i].allAttacksLeft != 0) {
+                    flags |= 0x10;
+                    targetFlags &= ~8;
+                    targetFlags |= 4;
+                }
+            } else if (index < 0x48) {
+                if (list[i].quadraAttacksLeft == 0) {
+                    blocked = 1;
+                }
+            }
+            list[i].targetFlags = targetFlags;
+            if (mp >= list[i].mpCost && !blocked && notSilenced && (notToad || index == 10)) {
+                flags &= ~2;
+                allDisabled = 0;
+            }
+        }
+        list[i].menuflags = flags;
+    }
+    return allDisabled;
+}
+
+extern u8 g_BattleStartFXFlags;
+
+// Refreshes the command list of a party member: the first command becomes
+// Limit when a limit is ready, and each command gets its disabled flag (2).
+// status bit 11 limits the usable commands to Magic, Item, W-Magic and W-Item.
+void func_800A5250(s32 actor, u32 status) {
+    ActiveCharCommandMenu* menu;
+    s32 restricted;
+    s32 id;
+    s32 flags;
+    s32 i;
+
+    restricted = status >> 11;
+    restricted &= 1;
+    menu = g_ActiveCharacters[actor].commandMenu;
+    menu[0].unk4 = 0;
+    if (((g_BattleData.limitReadyMask >> actor) & 1) && !restricted || g_BattleState.setupFlags & 8) {
+        menu[0].id = CMD_LIMIT;
+        menu[0].initialCursorAction = D_800707C4[CMD_LIMIT].initialCursorAction;
+        menu[0].targetFlags = D_800707C4[CMD_LIMIT].targetFlags;
+        menu[0].materiaEffectFlags = 0;
+    } else if (menu[0].allCount && !restricted) {
+        menu[0].id = D_800F39F0[actor].id;
+        menu[0].initialCursorAction = D_800F39F0[actor].initialCursorAction;
+        menu[0].targetFlags = D_800F39F0[actor].targetFlags;
+        menu[0].materiaEffectFlags = D_800F39F0[actor].materiaEffectFlags;
+    } else {
+        menu[0].id = D_800F3A04[actor].id;
+        menu[0].initialCursorAction = D_800F3A04[actor].initialCursorAction;
+        menu[0].targetFlags = D_800F3A04[actor].targetFlags;
+        menu[0].materiaEffectFlags = D_800F3A04[actor].materiaEffectFlags;
+    }
+    for (i = 1; i < 16; i++) {
+        id = menu[i].id;
+        if (id == 0xFF) {
+            continue;
+        }
+        flags = menu[i].unk4;
+        flags &= ~0x12;
+        switch (id) {
+        case CMD_MAGIC:
+        case CMD_W_MAGIC:
+            func_800A4F60(actor, 1);
+            if (g_BattleWork.turn[actor].hasLimitBreak & 0x20) {
+                flags |= 2;
+            }
+            break;
+        case CMD_SUMMON:
+        case CMD_W_SUMMON:
+            func_800A4F60(actor, 2);
+            if (g_BattleWork.turn[actor].hasLimitBreak & 0x40) {
+                flags |= 2;
+            }
+            break;
+        case CMD_ENEMY_SKILL:
+            func_800A4F60(actor, 3);
+            if (g_BattleWork.turn[actor].hasLimitBreak & 0x80) {
+                flags |= 2;
+            }
+            break;
+        case CMD_ITEM:
+        case CMD_W_ITEM:
+            if (g_BattleStartFXFlags & 0x20) {
+                flags |= 2;
+            }
+            break;
+        case CMD_STEAL:
+        case CMD_MELEE_ATTACK:
+            if (!menu[i].allCount) {
+                menu[i].initialCursorAction = 7;
+            }
+            break;
+        }
+        if (restricted) {
+            switch (id) {
+            case CMD_MAGIC:
+            case CMD_ITEM:
+            case CMD_W_MAGIC:
+            case CMD_W_ITEM:
+                break;
+            default:
+                flags |= 2;
+                break;
+            }
+        }
+        if (menu[i].targetFlags & 8 && !menu[i].allCount) {
+            menu[i].targetFlags &= ~0xC;
+        }
+        if ((menu[i].targetFlags & 0xC) == 0xC) {
+            flags |= 0x10;
+        }
+        menu[i].unk4 = flags;
+    }
+}
 
 static void func_800A555C(s32 charIdx, s32 magicId) {
     MagicRecord* magic;
@@ -974,7 +1273,67 @@ void BattleReqReturnReservedItems(s16 arg0) {
     }
 }
 
-INCLUDE_ASM("asm/us/battle/nonmatchings/battle", BattleReturnReservedItems);
+extern s32 D_800F3A18; // read index into D_800F3A20
+
+// Drains the D_800F3A20 ring: each id goes back into the battle item list,
+// into its own slot when one exists, or into the first free slot with the
+// target and restriction flags of its kernel record.
+void BattleReturnReservedItems(void) {
+    s32 unused[2];
+    BattleItemEntry* entry;
+    BattleItemEntry* slot;
+    s32 freeSlot;
+    s32 rows;
+    s32 i;
+    s32 id;
+    s16 item;
+
+    while (D_800F3A1C != D_800F3A18) {
+        freeSlot = -1;
+        id = D_800F3A20[D_800F3A18];
+        D_800F3A18++;
+        item = id;
+        if (id < 0x180) {
+            rows = 0;
+            for (i = 0; i < 0x140; i++) {
+                slot = &D_801671B8[i];
+                if (slot->id == id) {
+                    if (slot->count < 99) {
+                        slot->count++;
+                    }
+                    break;
+                }
+                if (slot->id == 0xFFFF && freeSlot == -1) {
+                    freeSlot = i;
+                }
+            }
+            if (i == 0x140 && freeSlot != -1) {
+                entry = &D_801671B8[freeSlot];
+                entry->count = 1;
+                entry->targetFlags = 3;
+                entry->id = item;
+                if (item < 0x80) {
+                    entry->targetFlags = D_800722CC[item].targetFlags;
+                    entry->unk4 = D_800722CC[item].cameraMultiID;
+                } else if (item < 0x100) {
+                    entry->targetFlags = g_WeaponTable[item - 0x80].targetFlags;
+                    entry->unk4 = g_WeaponTable[item - 0x80].restrictionMask;
+                } else if (item < 0x120) {
+                    entry->unk4 = g_ArmorTable[item - 0x100].restrictionMask;
+                } else if (item < 0x140) {
+                    entry->unk4 = g_AccessoryTable[item - 0x120].restrictionMask;
+                }
+                rows = (freeSlot + 1) / 2;
+                entry->unk4 &= 0xB;
+            }
+            D_80166F75 = 0xFF;
+            if (D_80166F74 < rows) {
+                D_80166F74 = rows;
+            }
+        }
+        D_800F3A18 &= 0xF;
+    }
+}
 
 // 0xFFFF when nothing is throwable, or the pick falls outside the range
 static s32 BattlePickRandomThrowItem(void) {
@@ -1005,11 +1364,6 @@ static s32 BattlePickRandomThrowItem(void) {
     }
     return ret;
 }
-
-const u8 D_800A0240[] = {
-    0xA8, 0x54, 0x0A, 0x80, 0xA8, 0x54, 0x0A, 0x80, 0xA8, 0x54, 0x0A, 0x80, 0x54, 0x54, 0x0A, 0x80, 0xA8, 0x54, 0x0A,
-    0x80, 0xA8, 0x54, 0x0A, 0x80, 0xA8, 0x54, 0x0A, 0x80, 0x94, 0x54, 0x0A, 0x80, 0xA8, 0x54, 0x0A, 0x80, 0xA8, 0x54,
-    0x0A, 0x80, 0xA8, 0x54, 0x0A, 0x80, 0x14, 0x54, 0x0A, 0x80, 0x34, 0x54, 0x0A, 0x80, 0x74, 0x54, 0x0A, 0x80};
 
 static s32 BattleGetRndMasterCommand(s32 _) {
     static const u8 masterCommands[] = {
@@ -1221,7 +1575,7 @@ static s32 GetEnemyAiScriptOffs(u16* arg0, s32 arg1, s32 arg2) {
 
 extern u16 D_80082884[];
 
-void BattleOpcodeCycle(s32, s32, s32);
+void BattleOpcodeCycle(s32 actorId, s32 script, s32 presetIdx);
 
 // scriptType 0 is run when the battle starts (see BattleInitPartyScripts/BattleInitEnemyAI)
 // scriptType 1 is run when a unit runs its own logic under normal conditions (see BattleBattleActionQueueExecute)
@@ -1344,7 +1698,7 @@ void func_800A6278(s32 arg0, s32 arg1, s32 arg2) {
     }
 }
 
-static void func_800A64A0(s32 arg0, s8 arg1) { D_800E7A58[arg0] = arg1; }
+static void func_800A64A0(s32 arg0, s32 arg1) { D_800E7A58[arg0] = arg1; }
 
 static u16 BattleGetItemFromSlot(s32 arg0) {
     u16 var_a0;
@@ -1433,7 +1787,36 @@ void BattleUnitSetManipulated(s32 unitIdx, s32 isManipulated) {
     }
 }
 
-INCLUDE_ASM("asm/us/battle/nonmatchings/battle", func_800A68FC);
+// Takes one item at random from the battle item list, skipping the entries
+// with flag 1, and queues event 2 with it for the given unit.
+void func_800A68FC(s32 arg0) {
+    s32 count;
+    u16 item;
+    s32 i;
+
+    count = 0;
+    item = 0xFFFF;
+    for (i = 0; i < 320; i++) {
+        if (D_801671B8[i].id != 0xFFFF && !(D_801671B8[i].unk4 & 1)) {
+            count++;
+        }
+    }
+    if (count != 0) {
+        count = g_BattleSceneContext.unk1E8C % count;
+        for (i = 0; i < 320; i++) {
+            if (D_801671B8[i].id != 0xFFFF && !(D_801671B8[i].unk4 & 1)) {
+                count--;
+                if (count < 0) {
+                    item = BattleGetItemFromSlot(i);
+                    break;
+                }
+            }
+        }
+        if (item != 0xFFFF) {
+            BattleQueueEvent(1, arg0, 2, item);
+        }
+    }
+}
 
 void func_800A6A3C(s32 arg0, s32 arg1) { g_BattleWork.turn[arg0].hasLimitBreak |= arg1; }
 
@@ -1534,9 +1917,41 @@ void BattleHudResetLimit(s32 arg0) {
 void BattleQueueEvent(s32 arg0, s32 arg1, s32 arg2, s32 arg3);
 void func_800A6E6C(s32 arg0, s32 arg1) { BattleQueueEvent(0, arg0, 13, arg1); }
 
-INCLUDE_ASM("asm/us/battle/nonmatchings/battle", BattleRemovePlayersFromBattle);
+// Takes the party members of the mask out of the battle: clears their unit
+// state, timers and queued actions, and returns their reserved items.
+void BattleRemovePlayersFromBattle(s32 arg0, s32 mask) {
+    s32 i;
+    s32 j;
+    s32 bit;
 
-static void BattleAddStringToDisplay(s32 arg0, s32 arg1, s32 arg2, s16* args);
+    for (i = 0; i < NUM_PARTY; i++) {
+        bit = 1 << i;
+        if (mask & bit) {
+            g_BattleState.presentMask &= ~bit;
+            g_BattleState.playerUnitMask &= ~bit;
+            Savemap.partyID[i] = 0xFF;
+            g_BattleData.actors[i].charId = -1;
+            g_BattleState.combatant[i].actorId = -1;
+            g_BattleState.combatant[i].formationIndex = 0xFF;
+            g_BattleState.combatant[i].status = 0;
+            g_BattleState.combatant[i].stateFlags = 0;
+            g_BattleWork.turn[i].hpChangeRate = 0;
+            for (j = NUM_STATUS_TIMERS - 1; j >= 0; j--) {
+                g_BattleWork.turn[i].statusTimers[j] = 0;
+            }
+            for (j = 0; j < 64; j++) {
+                if (g_BattleSceneContext.actionQueue[j].unitID == i) {
+                    g_BattleSceneContext.actionQueue[j].unitID = -1;
+                }
+            }
+            BattleUnitCalcSpeed(i);
+            BattleReqReturnReservedItems(i);
+            BattleQueueEvent(0, i, 2, 0);
+        }
+    }
+}
+
+void BattleAddStringToDisplay(s32 arg0, s32 arg1, s32 arg2, s16* args);
 void BattleSetItemWasStolenStringToDisplay(s32 arg0, s16 arg1) {
     s16 out = arg1;
     BattleAddStringToDisplay(arg0, 0x53, 1, &out);
@@ -1550,7 +1965,17 @@ void func_800A70C4(s32 arg0, s32 arg1) {
     BattleQueueEffect(arg0, 0x34, 2, D_800708C4[arg1].attackEffectID, 0, 9, g_BattleState.combatant[arg0].status);
 }
 
-INCLUDE_ASM("asm/us/battle/nonmatchings/battle", func_800A7130);
+void func_800A7130(s32 actor, s32 arg1) {
+    if (actor < NUM_PARTY) {
+        if (arg1) {
+            g_ActiveCharacters[actor].baseHp = g_BattleState.combatant[actor].maxHP;
+            g_ActiveCharacters[actor].baseMp = g_BattleState.combatant[actor].maxMP;
+        } else {
+            g_ActiveCharacters[actor].baseHp = g_BattleWork.party[actor].maxHP;
+            g_ActiveCharacters[actor].baseMp = g_BattleWork.party[actor].maxMP;
+        }
+    }
+}
 
 void func_800A71E0(void) {}
 
@@ -1587,7 +2012,17 @@ void BattleQueueEvent(s32 arg0, s32 arg1, s32 arg2, s32 arg3) {
     }
 }
 
-INCLUDE_ASM("asm/us/battle/nonmatchings/battle", func_800A72C8);
+void BattleProcessEventQueue(s32 queue) {
+    BattleCallbackEvent* e;
+    s32 i;
+
+    // Reassigns the read index each pass (verified in PC build also)
+    while ((e = &g_BattleCallbackEvent[queue][i = g_BattlePartyEventReadIdx[queue]])->unitId != 0xFF) {
+        D_800E7B1C[queue][(u8)e->callbackId](e->unitId, (u16)e->param);
+        e->unitId = 0xFF;
+        g_BattlePartyEventReadIdx[queue] = func_800A71E8(i);
+    }
+}
 
 void BattleResolveMagicActionIndex(void) {
     g_CurrentAction->absoluteActionIndex = g_CurrentAction->relativeActionIndex;
@@ -1722,10 +2157,29 @@ void BattleResolveLimitActionIndex(void) {
     }
 }
 
-const s16 D_800A0290[] = {0, 56, 72, 96, 256};
-const s32 D_800A029C[] = {
-    0x140D0302, 0x3D3CFFFF, 0x41403F3E, 0xFFFFFF42, 0xFFFFFFFF, 0x43424140, 0x47464544, 0xFF444843, 0xFFFFFFFF};
-INCLUDE_ASM("asm/us/battle/nonmatchings/battle", BattleActionType07);
+// Maps an attack id of the shared name table to its command and to the index
+// inside that command's category. `bases` was D_800A0290 as a file-level table.
+void BattleActionType07(void) {
+    g_CurrentAction->absoluteActionIndex = g_BattleSceneContext.attackIDs[g_CurrentAction->relativeActionIndex];
+    if (g_CurrentAction->unkC == 0x20) {
+        u16 bases[5] = {0, 56, 72, 96, 256};
+        u8 cmds[4] = {CMD_MAGIC, CMD_SUMMON, CMD_ENEMY_SKILL, CMD_LIMIT};
+        u32 i;
+
+        for (i = 0; i < LEN(cmds); i++) {
+            if (g_CurrentAction->absoluteActionIndex < bases[i + 1]) {
+                g_CurrentAction->cmdIndex = cmds[i];
+                g_CurrentAction->unk98 = g_CurrentAction->absoluteActionIndex - bases[i];
+                return;
+            }
+        }
+    }
+}
+
+// Animation ids of actions 0x60 to 0x7F, read by BattleActionType0C; 0xFF keeps the default.
+const u8 D_800A02A0[] = {
+    0xFF, 0xFF, 0x3C, 0x3D, 0x3E, 0x3F, 0x40, 0x41, 0x42, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,
+    0x40, 0x41, 0x42, 0x43, 0x44, 0x45, 0x46, 0x47, 0x43, 0x48, 0x44, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
 
 void BattlePrepareTmpForManip(void) {
     g_CurrentAction->unk80[0] = 0x400000;
@@ -1742,12 +2196,179 @@ void BattleActionType0B(void) {
     g_CurrentAction->allowedTargetsMask = 1 << g_CurrentAction->actorId;
 }
 
-void BattleActionType0C();
-INCLUDE_ASM("asm/us/battle/nonmatchings/battle", BattleActionType0C);
-
 static void BattleCopyTargTypeDatToTmp(s32 arg0);
 static void SetActionStatusChange(u32 arg0, s32 statusMask);
 static void func_800A8D88(s32 arg0, s32 arg1);
+void func_800A8E54(s32 arg0);
+void BattleActionType0C(void) {
+    s32 camera = 0xFFFF;
+    AttackData* record = NULL;
+    s32 forceAnim36 = 0;
+
+    g_CurrentAction->unk38 = -1;
+    if (g_CurrentAction->cmdIndex == 0x20) {
+        s32 idx;
+
+        idx = BattleGetAttackIdInSceneByAttackId(g_CurrentAction->absoluteActionIndex);
+        record = &g_BattleSceneContext.attacks[idx];
+        g_CurrentAction->unk98 = idx;
+    } else if (g_CurrentAction->absoluteActionIndex < 0x80) {
+        s32 idx = g_CurrentAction->absoluteActionIndex;
+
+        record = &D_800708C4[idx];
+        if (idx >= 0x60) {
+            u8 anim = D_800A02A0[idx - 0x60];
+
+            if (anim != 0xFF) {
+                g_CurrentAction->unk20 = anim;
+            }
+            g_CurrentAction->unk14 = -1;
+        }
+    } else {
+        s32 actor = g_CurrentAction->actorId;
+
+        if (actor < 3) {
+            s32 charId = g_BattleData.actors[actor].charId;
+            BattleLimitData* limits = &g_ActiveCharacters[actor].limits;
+            s32 i;
+
+            for (i = 0; i < 3; i++) {
+                s32 limitId = limits->limitId[i];
+
+                if (limitId + 0x80 == g_CurrentAction->absoluteActionIndex) {
+                    s32 slot = 0;
+                    s32 j;
+
+                    for (j = 0; j < 12; j++) {
+                        s32 cmd = SysGetLimitCmdId(charId, j);
+
+                        if (cmd != 0x7F) {
+                            if (cmd == limitId) {
+                                break;
+                            }
+                            slot++;
+                        }
+                    }
+                    record = (AttackData*)&limits->limitData[i];
+                    g_CurrentAction->unk20 = slot + 0x3C;
+                    break;
+                }
+            }
+        }
+    }
+
+    if (record == NULL) {
+        SysSetEngineErrorCode(0x20);
+        return;
+    }
+
+    if (g_CurrentAction->unkC == 2 && g_CurrentAction->absoluteActionIndex == 0x36) {
+        forceAnim36 = 1;
+    }
+
+    if (g_CurrentAction->unk14 != -1 && !(g_CurrentAction->unk90 & 0x400000)) {
+        MagicRecord* row = &g_ActiveCharacters[g_CurrentAction->actorId].enabledMagic[g_CurrentAction->unk14];
+
+        g_CurrentAction->unk38 = row->mpCost;
+        if (row->allAttacksLeft != 0 && row->quadEnabled != 0) {
+            row->allAttacksLeft--;
+            func_800A8E54(row->quadEnabled);
+            BattleQueueEvent(2, g_CurrentAction->actorId, 0x15, 6);
+        } else if (g_CurrentAction->cmdIndex == 3) {
+            if (row->quadraAttacksLeft != 0) {
+                if (row->quadraAttacksLeft != 0xFF) {
+                    row->quadraAttacksLeft--;
+                    BattleQueueEvent(2, g_CurrentAction->actorId, 0x15, 4);
+                }
+            } else {
+                g_CurrentAction->unkDC = 0x79;
+            }
+        } else if (g_CurrentAction->unk90 & 0x200) {
+            if (row->quadraAttacksLeft != 0) {
+                if (row->quadraAttacksLeft != 0xFF) {
+                    row->quadraAttacksLeft--;
+                    BattleQueueEvent(2, g_CurrentAction->actorId, 0x15, 2);
+                }
+            } else if (record->targetFlags & 8) {
+                g_CurrentAction->unk90 |= 0x100000;
+            }
+        }
+
+        if (g_BattleSceneContext.currentAction.priority >= 5 && !(g_CurrentAction->unk90 & 0x400000)) {
+            g_CurrentAction->unkF0 = row->costModifier;
+        }
+    }
+
+    if (!forceAnim36) {
+        if (g_CurrentAction->actorId >= 4) {
+            SceneEnemy* enemy = &g_BattleSceneContext.enemy[g_CurrentAction->unk8];
+            s32 i;
+
+            for (i = 0; i < 16; i++) {
+                if (g_CurrentAction->absoluteActionIndex == enemy->attackID[i]) {
+                    g_CurrentAction->unk20 = enemy->actionAnimeIdx[i];
+                    camera = enemy->cameraMovementIDs[i];
+                    break;
+                }
+            }
+            if (i == 16) {
+                SysSetEngineErrorCode(0x20);
+                return;
+            }
+        }
+    } else {
+        g_CurrentAction->unk20 = 0x34;
+    }
+
+    if (g_CurrentAction->unk38 < 0) {
+        g_CurrentAction->unk38 = record->mpCost;
+    }
+
+    if (g_BattleSceneContext.currentAction.priority == 3 || (g_CurrentAction->unk90 & 0x400000)) {
+        g_CurrentAction->unk38 = 0;
+    }
+
+    g_CurrentAction->unk3C = record->accuracyRate;
+    g_CurrentAction->unk40 = record->damageCalcID;
+    g_CurrentAction->elements = (record->elements == 0xFFFF) ? 0 : record->elements;
+    g_CurrentAction->power = record->strength;
+    g_CurrentAction->unkCC = record->impactAnimID;
+    BattleCopyTargTypeDatToTmp(record->targetFlags);
+
+    if (g_CurrentAction->cmdIndex == 0x14) {
+        camera = *(u16*)((u8*)record + 8 + ((g_BattleState.setupFlags >> 2) & 2));
+    }
+    if (camera == 0xFFFF) {
+        g_CurrentAction->unk60 = record->cameraSingleID;
+        g_CurrentAction->unk64 = record->cameraMultiID;
+    } else {
+        g_CurrentAction->unk60 = camera;
+        g_CurrentAction->unk64 = camera;
+    }
+    if (record->impactEffectID != 0xFF) {
+        g_CurrentAction->unk68 = record->impactEffectID;
+    }
+    g_CurrentAction->unk24 = record->attackEffectID;
+    g_CurrentAction->unk6C = record->flags;
+
+    g_CurrentAction->unk54 = (s16)record->impactSfxID;
+    g_CurrentAction->unk58 = (s16)record->impactSfxID;
+    g_CurrentAction->unk5C = (s16)record->impactSfxID;
+    if (!(g_CurrentAction->unk6C & 4)) {
+        if (g_BattleState.combatant[g_CurrentAction->actorId].status & 0x4000000) {
+            g_CurrentAction->unk3C >>= 1;
+        }
+    }
+
+    SetActionStatusChange(record->statusChange, record->statuses);
+
+    if (forceAnim36) {
+        g_BattleState.combatant[g_CurrentAction->actorId].status &= ~0x200000;
+    }
+
+    func_800A8D88(record->additionalEffects, record->effectsModifier);
+}
+
 void BattleLoadActionAttackData(void) {
     AttackData* atk;
     u16 elements;
@@ -1769,7 +2390,49 @@ void BattleLoadActionAttackData(void) {
     func_800A8D88(atk->additionalEffects, atk->effectsModifier);
 }
 
-INCLUDE_ASM("asm/us/battle/nonmatchings/battle", BattleActionType0E);
+void BattleActionType0E(void) {
+    s32 actorId = g_CurrentAction->actorId;
+
+    g_CurrentAction->power = 0x10;
+    if (actorId < 3) {
+        BattleUnitAttackSetup* setup = &g_BattleWork.setup[actorId];
+        s32 i;
+
+        g_CurrentAction->unk24 = setup->attackEffectId;
+        g_CurrentAction->unk40 = setup->damageFormulaId;
+        g_CurrentAction->unk3C = setup->hitChance;
+        g_CurrentAction->unk68 = setup->impactEffectId;
+        g_CurrentAction->elements = setup->attackElement;
+        SetActionStatusChange(5, setup->attackStatusMask);
+        if (g_CurrentAction->unk60 == 0xFFFF) {
+            g_CurrentAction->unk60 = setup->cameraMovementId;
+        }
+        if (g_CurrentAction->unk64 == 0xFFFF) {
+            g_CurrentAction->unk64 = setup->cameraMovementId;
+        }
+        g_CurrentAction->unk6C = setup->specialAttackFlags;
+        BattleCopyTargTypeDatToTmp(setup->targetFlags);
+        for (i = 0; i < 3; i++) {
+            (&g_CurrentAction->unk54)[i] = (s16)setup->attackSound[i];
+        }
+        g_CurrentAction->elements |= g_ActiveCharacters[g_CurrentAction->actorId].physicalAttackElements;
+    }
+    if (g_BattleState.combatant[g_CurrentAction->actorId].status & 0x4000000) {
+        g_CurrentAction->unk3C >>= 1;
+    }
+    if (g_BattleState.combatant[g_CurrentAction->actorId].status & 0x800) {
+        g_CurrentAction->unk54 = 0x16B;
+        g_CurrentAction->unk58 = 0x16C;
+        g_CurrentAction->unk5C = 5;
+        g_CurrentAction->unk68 = 0;
+    }
+    if (g_BattleWork.turn[g_CurrentAction->actorId].prevHP == 7777) {
+        g_CurrentAction->elements = 0;
+        g_CurrentAction->unk80[0] = 0;
+        g_CurrentAction->unk80[1] = 0;
+        g_CurrentAction->unk80[2] = 0;
+    }
+}
 
 void BattleQueueCurrentActionEffect(void) {
     BattleActionQueueEntry* unk;
@@ -1832,9 +2495,214 @@ void BattleActionType15(void) {
     }
 }
 
-INCLUDE_ASM("asm/us/battle/nonmatchings/battle", BattleActionType16);
+static s32 func_800AE6C0(s32 arg0, s32 arg1, s32 arg2);
 
-INCLUDE_ASM("asm/us/battle/nonmatchings/battle", func_800A8A6C);
+void BattleActionType16(void) {
+    s32 weakElemMasks[NUM_BATTLE_ACTOR];
+    s32 sensedEnemyIds[3];
+    u16 msgArgs[4];
+    s32 targetMask = g_CurrentAction->allowedTargetsMask;
+    s32 msgDelay = 0x20;
+    s32 numWeaknesses = 0;
+    s32 numTargets = 0;
+    s32 totalMsgs;
+    s32 msgTime;
+    s32 msgId;
+    s32 enemyId;
+    s32 i;
+    s32 j;
+
+    for (i = 0; i < LEN(sensedEnemyIds); i++) {
+        sensedEnemyIds[i] = -1;
+    }
+
+    // Targets with 30000 or more max HP are immune to sense
+    for (i = 0; i < NUM_BATTLE_ACTOR; i++) {
+        if (((targetMask >> i) & 1) && g_BattleState.combatant[i].maxHP >= 30000) {
+            targetMask &= ~(1 << i);
+        }
+    }
+
+    if (!targetMask) {
+        // "Couldn't sense."
+        BattleAddStringToDisplay(g_CurrentAction->actorId, 0x76, msgDelay, (s16*)msgArgs);
+        return;
+    }
+
+    for (i = 0; i < NUM_BATTLE_ACTOR; i++) {
+        weakElemMasks[i] = 0;
+        if (!((targetMask >> i) & 1)) {
+            continue;
+        }
+
+        enemyId = g_BattleState.combatant[i].enemyId;
+        for (j = 0; j < LEN(sensedEnemyIds); j++) {
+            if (enemyId == sensedEnemyIds[j]) {
+                break;
+            }
+        }
+
+        // Weaknesses are listed once per enemy type, for the first target of
+        // each type. Bit j of weakElemMasks is element j (16 elements).
+        if (j == LEN(sensedEnemyIds)) {
+            for (j = 0; j < LEN(sensedEnemyIds); j++) {
+                if (sensedEnemyIds[j] == -1) {
+                    sensedEnemyIds[j] = enemyId;
+                    break;
+                }
+            }
+
+            for (j = 0; j < 16; j++) {
+                // First 3 affinities count as a weakness: death, always-hit, double damage
+                if (func_800AE6C0(i, 1 << j, 0) < 3) {
+                    numWeaknesses++;
+                    weakElemMasks[i] |= 1 << j;
+                }
+            }
+        }
+
+        numTargets++;
+    }
+
+    // Split the display time (60 frames, 90 for several targets) across all messages
+    msgTime = numTargets >= 2 ? 90 : 60;
+    totalMsgs = numTargets * 2 + numWeaknesses;
+
+    if (totalMsgs) {
+        msgTime /= totalMsgs;
+    }
+
+    if (msgTime < 4) {
+        msgTime = 4;
+    }
+
+    for (i = 0; i < NUM_BATTLE_ACTOR; i++) {
+        if (!((targetMask >> i) & 1)) {
+            continue;
+        }
+
+        BattleQueueEvent(2, i, 0x16, 0);
+
+        msgArgs[0] = i;
+        msgArgs[1] = -1;
+        if (g_BattleWork.turn[i].formationIndex != 0xFF) {
+            msgArgs[1] = g_BattleWork.turn[i].formationIndex;
+        }
+        msgArgs[2] = g_BattleState.combatant[i].level;
+
+        // "{name}{enemy letter}  Level:{level}"
+        BattleAddStringToDisplay(g_CurrentAction->actorId, 0x74, msgDelay, (s16*)msgArgs);
+
+        // Initial message plays a sfx but the value here is really an on/off switch; the real
+        // value is truncated along the way and hardcoded in func_800C5CC0 during the render loop
+        BattleSetLastMsgTimeAndSfx(msgTime, SFX_2D7);
+
+        msgArgs[0] = g_BattleState.combatant[i].curHP;
+        msgArgs[1] = g_BattleState.combatant[i].maxHP;
+        msgArgs[2] = g_BattleState.combatant[i].curMP;
+        msgArgs[3] = g_BattleState.combatant[i].maxMP;
+
+        msgId = 0x72;
+        if (g_BattleState.combatant[i].maxMP) {
+            msgId = 0x75;
+        }
+
+        // "HP:{cur}/{max}", plus "  MP:{cur}/{max}" when the target has MP
+        BattleAddStringToDisplay(g_CurrentAction->actorId, msgId, 1, (s16*)msgArgs);
+        BattleSetLastMsgTimeAndSfx(msgTime, 0);
+
+        for (j = 0; j < 16; j++) {
+            if ((weakElemMasks[i] >> j) & 1) {
+                msgArgs[0] = j + 0x5D;
+
+                // "Weak against {element}.", where msgArgs[0] is the name of element
+                BattleAddStringToDisplay(g_CurrentAction->actorId, 0x6D, 1, (s16*)msgArgs);
+                BattleSetLastMsgTimeAndSfx(msgTime, 0);
+            }
+        }
+
+        msgDelay = 1;
+    }
+}
+
+extern s32 D_801517B8;
+
+// On the PS1 g_BattleSceneContext directly follows g_BattleWork (0x800F5BB8 +
+// 0x38C), and this function reaches playerContextOffset from the address of
+// g_BattleWork: one addiu from &g_BattleWork.party[0].unk18. The native build
+// keeps the two objects apart, so there the macro names the field itself.
+#ifdef PLATFORM_PSYZ
+#define PLAYER_CONTEXT_OFFSET g_BattleSceneContext.playerContextOffset
+#else
+#define PLAYER_CONTEXT_OFFSET ((u16*)((u8*)&g_BattleWork + sizeof(BattleWork) + 0x1E96))
+#endif
+
+void func_800A8A6C(void) {
+    s16 args[2];
+    s32 charId;
+    s32 msgId;
+    s32 anim;
+    s32 actor;
+    s32 queued;
+    s32 i;
+    s32 j;
+    s32 type;
+    s32 index;
+    u16 target;
+    s32 prio;
+
+    queued = 0;
+    msgId = -1;
+    anim = 3;
+    actor = g_CurrentAction->actorId;
+    args[0] = actor;
+    charId = g_BattleData.actors[actor].charId;
+    for (i = 0; i < 2; i++) {
+        g_BattleWork.party[actor].unk18[i] = 0xFFFF;
+        if (g_BattleSceneContext.postExecAction[i].unitID == -1) {
+            continue;
+        }
+        type = g_BattleSceneContext.postExecAction[i].actionType & 0x3F;
+        index = g_BattleSceneContext.postExecAction[i].attackIndex;
+        target = g_BattleSceneContext.postExecAction[i].targetMask;
+        if (type == 0xC) {
+            continue;
+        }
+        if (type == 0x14) {
+            for (j = 0; j < 12; j++) {
+                if (SysGetLimitCmdId(charId, j) == index) {
+                    break;
+                }
+            }
+            if (j == 12) {
+                msgId = 0x57;
+                anim = 0x35;
+                g_CurrentAction->unk98 = index;
+                args[1] = index + 0x80;
+                continue;
+            }
+        }
+        prio = g_BattleSceneContext.currentQueuePriority;
+        if (prio != 1) {
+            prio = 4;
+        }
+        D_801517B8++;
+        BattleAddBattleActionToBattleQueue(actor, prio, type | 0x40, index, target);
+        queued++;
+        g_BattleWork.party[actor].unk18[i] = PLAYER_CONTEXT_OFFSET[i];
+    }
+    if (!queued) {
+        if (msgId == -1) {
+            msgId = 0x58;
+        }
+        func_800A2CC4(anim);
+        BattleAddStringToDisplay(actor, msgId, 1, args);
+        if (anim == 3) {
+            func_800A2CC4(0x3B);
+            func_800A2CC4(4);
+        }
+    }
+}
 
 void BattleActionType18(void) {
     g_CurrentAction->unk8C = 0xFF;
@@ -1894,7 +2762,7 @@ static void SetActionStatusChange(u32 arg0, s32 statusMask) {
 
 static void func_800A8E34(void) { BattleActionType0C(); }
 
-static void func_800A8E54(s32 arg0) {
+void func_800A8E54(s32 arg0) {
     g_CurrentAction->unkF8 = arg0;
     g_CurrentAction->unkAC = arg0 + 3;
     if (g_CurrentAction->unkAC > 8) {
@@ -1905,7 +2773,365 @@ static void func_800A8E54(s32 arg0) {
 const s16 D_800A02C0[] = {
     0x04, 0x3C, 0x04, 0x20, 0x01, 0x24, 0x10, 0x10, 0x04, 0x02, 0x02, 0x02, 0x02, 0x01, 0x20, 0x04, 0x24, 0x10,
     0x10, 0x04, 0x20, 0x10, 0x10, 0x10, 0x30, 0x10, 0x20, 0x10, 0x10, 0x14, 0x01, 0x01, 0x01, 0x01, 0x01, 0x18};
-INCLUDE_ASM("asm/us/battle/nonmatchings/battle", func_800A8E84);
+void BattleApplyVincentLimitTransform(void);
+void func_800A9DA0(void);
+void func_800AA574(void);
+static void BattleResolveCaitSithSlotsResult(void);
+static void func_800AA468(void);
+static void func_800AA4FC(void);
+static void func_800AA688(void);
+static void BattleAddStatMult(s32 unitId, s32 deltaPct, s32 statMask);
+
+s32 func_800A8E84(s32 phase) {
+    u16 stolenGil;
+    s32 effect;
+    s32 actor;
+    BattlePartyWork* party;
+    s32 i;
+    s32 j;
+    s32 total;
+    s32 count;
+    s32 target;
+    s32 mask;
+    s32 limit;
+    s32 firstLimit;
+    s32 character;
+    s32 learnedLimits;
+    s32 reel;
+    s32 enemy;
+    s32 state;
+    s32 animation;
+    s32 rowTarget;
+    u32 targets;
+    s32 untargeted;
+    s32 sideMask;
+    s32 amount;
+    s32 fleeingMask;
+    s32 removedMask;
+    s32 nextAction;
+
+    effect = g_CurrentAction->unkBC;
+    if (effect == -1) {
+        return -1;
+    }
+    if (((u16)D_800A02C0[effect] >> phase) & 1) {
+        actor = g_CurrentAction->actorId;
+        party = &g_BattleWork.party[actor];
+        switch (effect) {
+        case 0:
+            g_CurrentAction->unkB0 = g_CurrentAction->unkC0;
+            break;
+        case 1:
+            switch (phase) {
+            case 2:
+                g_CurrentAction->unk90 |= 0x40000;
+                break;
+            case 5:
+                if (!g_CurrentAction->unkE0) {
+                    g_CurrentAction->unk98 = 0x61;
+                    g_CurrentAction->unkB4++;
+                    func_800A2F24();
+                    func_800A2D68(g_CurrentAction->unk98);
+                }
+                break;
+            case 4:
+                target = g_CurrentAction->targetId;
+                if (target >= 4) {
+                    D_800F7DE0[0] |= 1 << target;
+                }
+                break;
+            case 3:
+                if (g_CurrentAction->affinityFlags & 0x80) {
+                    g_CurrentAction->unk218 |= 1;
+                }
+                break;
+            }
+            break;
+        case 2:
+            if ((SysGetRandomByteFromTable() & 0xFF) < g_CurrentAction->unkC0) {
+                g_CurrentAction->absoluteActionIndex = 0x60;
+                g_CurrentAction->unk98 = 0x60;
+                func_800A8E34();
+            }
+            break;
+        case 3:
+            BattleApplyVincentLimitTransform();
+            break;
+        case 4:
+            state = (g_BattleState.combatant[g_CurrentAction->targetId].stateFlags >> 7) & 1;
+            g_CurrentAction->unk234 &= ~1;
+            g_CurrentAction->damageFlags &= ~2;
+            if (state == g_CurrentAction->unkC0) {
+                g_CurrentAction->unk234 |= 1;
+            }
+            break;
+        case 5:
+            switch (phase) {
+            case 2:
+                if (!(g_BattleData.activeEncounter.setup.flags & 4)) {
+                    g_CurrentAction->unkDC = 0x36;
+                }
+                break;
+            case 5:
+                g_BattleState.cycleFlags |= 8;
+                break;
+            }
+            break;
+        case 6:
+            if (g_CurrentAction->targetId < 3) {
+                stolenGil = g_CurrentAction->characterLevel * 20;
+                if (Savemap.gil < stolenGil) {
+                    stolenGil = Savemap.gil;
+                }
+                if (stolenGil) {
+                    if (g_BattleState.combatant[actor].unk50 + stolenGil <= 0xFFFE) {
+                        g_BattleState.combatant[actor].unk50 += stolenGil;
+                        Savemap.gil -= stolenGil;
+                        BattleAddStringToDisplay(actor, 0x55, 1, (s16*)&stolenGil);
+                    }
+                }
+            }
+            if (!g_CurrentAction->power) {
+                g_CurrentAction->unk218 |= 2;
+                g_CurrentAction->hurtAnimScript = g_BattleState.combatant[g_CurrentAction->targetId].hurtActionId;
+            }
+            break;
+        case 7:
+            if (g_BattleState.combatant[actor].unk52 == 0xFFFF && g_CurrentAction->targetId < 3) {
+                BattleQueueEvent(0, actor, 0xB, 0);
+            }
+            if (!g_CurrentAction->power) {
+                g_CurrentAction->unk218 |= 2;
+                g_CurrentAction->hurtAnimScript = g_BattleState.combatant[g_CurrentAction->targetId].hurtActionId;
+            }
+            break;
+        case 8:
+            g_CurrentAction->power = SysGetRandomByteRange(7) & 0xFF;
+            g_CurrentAction->unk24 += g_CurrentAction->power;
+            g_CurrentAction->power = (g_CurrentAction->power + 4) * 8;
+            break;
+        case 9:
+            if (g_CurrentAction->characterLevel == g_CurrentAction->targetLevel) {
+                g_CurrentAction->tmpDamage *= 8;
+            }
+            break;
+        case 10:
+            func_800AA468();
+            break;
+        case 11:
+            func_800AA4FC();
+            break;
+        case 12:
+            func_800AA688();
+            break;
+        case 13:
+            total = 0;
+            count = 0;
+            for (enemy = 4; enemy < 10; enemy++) {
+                if ((g_CurrentAction->allowedTargetsMask >> enemy) & 1) {
+                    count++;
+                    total += g_BattleState.combatant[enemy].level;
+                }
+            }
+            if (count) {
+                total /= count;
+            }
+            g_CurrentAction->power = total;
+            break;
+        case 14:
+            for (i = 0; i < 3; i++) {
+                if (g_BattleState.combatant[i].status & STATUS_DEATH) {
+                    g_BattleState.combatant[i].status &= ~STATUS_DEATH;
+                    g_BattleState.combatant[i].curHP = g_BattleState.combatant[i].maxHP;
+                }
+            }
+            break;
+        case 15:
+            BattleResolveCaitSithSlotsResult();
+            break;
+        case 16:
+            switch (phase) {
+            case 2:
+                count = 0;
+                for (i = 0; i < 3; i++) {
+                    if (g_BattleState.combatant[i].actorId != -1) {
+                        count++;
+                    }
+                }
+                if (count < 2) {
+                    g_CurrentAction->unkDC = 0x50;
+                }
+                break;
+            case 5:
+                func_800A9DA0();
+                break;
+            }
+            break;
+        case 17:
+            target = g_CurrentAction->targetId;
+            if (target < 3) {
+                BattleQueueEvent(2, target, 0x13, 1 << target);
+            }
+            g_CurrentAction->hurtAnimScript = func_800A2D0C();
+            break;
+        case 18:
+            target = g_CurrentAction->targetId;
+            mask = 1 << target;
+            if (target < 3) {
+                BattleQueueEvent(2, target, 0x13, mask);
+            }
+            g_BattleSceneContext.unk1E88 |= mask;
+            g_CurrentAction->hurtAnimScript = func_800A2D0C();
+            break;
+        case 19:
+            g_CurrentAction->allowedTargetsMask = 0;
+            g_CurrentAction->unkB4 = 0;
+            character = g_BattleData.actors[actor].charId;
+            learnedLimits = g_BattleWork.party[actor].partyMember->limit_learn;
+            firstLimit = SysGetLimitCmdId(character, 0);
+            for (i = 0; i < 7; i++) {
+                reel = g_BattleData.unk16C[i];
+                limit = 0x7F;
+                for (j = 0; j < 12; j++) {
+                    if ((learnedLimits >> j) & 1) {
+                        limit = SysGetLimitCmdId(character, j);
+                        learnedLimits &= ~(1 << j);
+                        break;
+                    }
+                }
+                limit -= firstLimit;
+                if (reel && limit < 7) {
+                    limit += 0x62;
+                    if (reel >= 2) {
+                        limit |= 0x80;
+                    }
+                    func_800A2D68(limit);
+                    g_CurrentAction->unkB4++;
+                }
+            }
+            g_CurrentAction->unk90 |= 0x10000;
+            break;
+        case 20:
+            for (i = 0; i < 3; i++) {
+                if (actor != i) {
+                    g_BattleWork.party[i].limitBar = 0xFF;
+                }
+            }
+            break;
+        case 21:
+            BattleAddStatMult(g_CurrentAction->targetId, g_CurrentAction->unkC0 - 100, 0xF);
+            break;
+        case 22:
+            BattleAddStatMult(actor, g_CurrentAction->unkC0 - 100, 0x10);
+            break;
+        case 23:
+            BattleAddStatMult(actor, g_CurrentAction->unkC0 - 100, 1);
+            break;
+        case 24:
+            switch (phase) {
+            case 4:
+                target = g_CurrentAction->targetId;
+                if (target >= 4) {
+                    D_800F7DE0[0] |= 1 << target;
+                }
+                break;
+            case 5:
+                g_CurrentAction->unk98 = g_CurrentAction->unkC0;
+                g_CurrentAction->unkEC = g_CurrentAction->allowedTargetsMask;
+                g_CurrentAction->unkB4++;
+                func_800A2D68(g_CurrentAction->unk98);
+                g_CurrentAction->unk90 |= 0x81000;
+                break;
+            }
+            break;
+        case 25:
+            if (func_800B12DC()) {
+                rowTarget = g_CurrentAction->targetId;
+                if (rowTarget < 3) {
+                    animation = 0x31;
+                    if (g_BattleState.combatant[rowTarget].stateFlags & 0x40) {
+                        animation = 0x32;
+                    }
+                    g_CurrentAction->hurtAnimScript = animation;
+                    g_BattleState.combatant[g_CurrentAction->targetId].stateFlags ^= 0x40;
+                }
+            }
+            break;
+        case 26:
+            targets = g_CurrentAction->allowedTargetsMask;
+            sideMask = 0x3F0;
+            if (targets & 0xF) {
+                sideMask = 0xF;
+            }
+            untargeted = g_BattleData.unk14C & ~g_BattleData.downedActors & sideMask;
+            untargeted &= ~targets;
+            g_CurrentAction->unkEC = untargeted;
+            g_CurrentAction->unkB4++;
+            nextAction = g_CurrentAction->unkC0;
+            g_CurrentAction->unk98 = nextAction;
+            func_800A2D68(nextAction);
+            g_CurrentAction->unk90 |= 0x281000;
+            break;
+        case 27:
+            target = g_CurrentAction->targetId;
+            if (target >= 4) {
+                fleeingMask = 1 << target;
+                g_BattleSceneContext.unk1E88 |= fleeingMask;
+            }
+            break;
+        case 28:
+            BattleAddStatMult(g_CurrentAction->targetId, g_CurrentAction->unkC0 - 100, 0xC);
+            break;
+        case 29:
+            switch (phase) {
+            case 2:
+                g_CurrentAction->unk90 |= 0x1000000;
+                break;
+            case 4:
+                g_CurrentAction->hurtAnimScript = 0x33;
+                break;
+            }
+            break;
+        case 30:
+            amount = g_BattleWork.turn[actor].prevHP * 3;
+            g_CurrentAction->power = (g_CurrentAction->unkC4 * amount) / g_BattleState.combatant[actor].maxHP + 1;
+            break;
+        case 31:
+            amount = g_BattleWork.turn[actor].prevMP * 3;
+            g_CurrentAction->power = (g_CurrentAction->unkC4 * amount) / g_BattleState.combatant[actor].maxMP + 1;
+            break;
+        case 32:
+            func_800AA574();
+            break;
+        case 33:
+            g_CurrentAction->power = ((party->partyMember->kill_count >> 7) * g_CurrentAction->unkC4) / 16 + 10;
+            break;
+        case 34:
+            g_CurrentAction->power =
+                ((party->limitBarUI * (party->limitLevel + 1) >> 4) * g_CurrentAction->unkC4) / 16 + 1;
+            break;
+        case 35:
+            switch (phase) {
+            case 3:
+                if (g_CurrentAction->affinityFlags & 0x80) {
+                    g_CurrentAction->unk218 |= 1;
+                }
+                break;
+            case 4:
+                target = g_CurrentAction->targetId;
+                if (target >= 4) {
+                    removedMask = 1 << target;
+                    D_800F7DE0[0] |= removedMask;
+                    g_BattleWork.turn[g_CurrentAction->targetId].turnFlags |= 1;
+                    g_BattleState.combatant[g_CurrentAction->targetId].gil = 0;
+                }
+                break;
+            }
+            break;
+        }
+    }
+    return 0;
+}
 
 // Cait Sith's "Slots" limit: check the 3 landed reel symbols against each of
 // D_800E7BA4's 7 known combos in order. comboIndex==0 (Bar/Bar/Bar) means
@@ -1958,8 +3184,89 @@ static void BattleResolveCaitSithSlotsResult(void) {
     g_CurrentAction->unk38 = 0;
 }
 
-const u8 D_800A0398[] = {0x64, 0x14, 0x14, 0x14, 0xEC, 0xCE, 0xCE, 0x00};
-INCLUDE_ASM("asm/us/battle/nonmatchings/battle", func_800A9DA0);
+const s8 D_800A0398[] = {100, 20, 20, 20, -20, -50, -50, 0};
+// Merges the living party members into the actor: each stat becomes the party
+// average plus the bonus percentage in D_800A0398, at most 255; HP and MP
+// become the party sums, at most the actor's caps.
+void func_800A9DA0(void) {
+    s32 stats[8];
+    s32 actor;
+    s32 count;
+    s32 hp;
+    s32 mp;
+    s32 maxHp;
+    s32 maxMp;
+    s32 capHp;
+    s32 capMp;
+    s32 i;
+
+    count = 0;
+    hp = 0;
+    mp = 0;
+    maxHp = 0;
+    maxMp = 0;
+    actor = g_CurrentAction->actorId;
+    capHp = g_BattleWork.party[actor].capHP;
+    capMp = g_BattleWork.party[actor].capMP;
+    for (i = 7; i >= 0; i--) {
+        stats[i] = 0;
+    }
+    for (i = 0; i < 3; i++) {
+        if (g_BattleState.combatant[i].actorId == -1) {
+            continue;
+        }
+        stats[0] += g_BattleState.combatant[i].physAttack;
+        stats[1] += (u8)g_BattleState.combatant[i].magAttack;
+        stats[2] += g_BattleState.combatant[i].physDefence;
+        stats[3] += g_BattleState.combatant[i].magDefence;
+        stats[4] += g_BattleState.combatant[i].physEvade;
+        stats[5] += g_BattleState.combatant[i].magEvade;
+        stats[6] += g_BattleState.combatant[i].dexterity;
+        stats[7] += g_BattleState.combatant[i].luck;
+        hp += g_BattleState.combatant[i].curHP;
+        mp += g_BattleState.combatant[i].curMP;
+        maxHp += g_BattleState.combatant[i].maxHP;
+        maxMp += g_BattleState.combatant[i].maxMP;
+        if (actor != i) {
+            BattleQueueEvent(2, i, 0x13, 1 << i);
+        }
+        count++;
+        g_BattleSceneContext.reviveMask |= 1 << i;
+    }
+    for (i = 0; i < 8; i++) {
+        stats[i] /= count;
+        stats[i] += stats[i] * D_800A0398[i] / 100;
+        if (stats[i] > 0xFF) {
+            stats[i] = 0xFF;
+        }
+    }
+    if (hp > capHp) {
+        hp = capHp;
+    }
+    if (maxHp > capHp) {
+        maxHp = capHp;
+    }
+    if (mp > capMp) {
+        mp = capMp;
+    }
+    if (maxMp > capMp) {
+        maxMp = capMp;
+    }
+    g_BattleState.combatant[actor].physAttack = stats[0];
+    g_BattleState.combatant[actor].magAttack = stats[1];
+    g_BattleState.combatant[actor].physDefence = stats[2];
+    g_BattleState.combatant[actor].magDefence = stats[3];
+    g_BattleState.combatant[actor].physEvade = stats[4];
+    g_BattleState.combatant[actor].magEvade = stats[5];
+    g_BattleState.combatant[actor].dexterity = stats[6];
+    g_BattleState.combatant[actor].luck = stats[7];
+    g_BattleState.combatant[actor].curHP = hp;
+    g_BattleState.combatant[actor].curMP = mp;
+    g_BattleState.combatant[actor].maxHP = maxHp;
+    g_BattleState.combatant[actor].maxMP = maxMp;
+    BattleQueueEvent(2, actor, 0x18, 1);
+    g_BattleWork.party[actor].limitLevel = 0xFF;
+}
 
 static void BattleAddStatMult(s32 unitId, s32 deltaPct, s32 statMask);
 
@@ -2030,7 +3337,37 @@ static void func_800AA4FC(void) {
     g_CurrentAction->tmpDamage *= var_s0;
 }
 
-INCLUDE_ASM("asm/us/battle/nonmatchings/battle", func_800AA574);
+// Sets the power from the AP of the attacker's weapon materia: each one counts
+// up to its master level, and the total is taken in units of 10000 AP.
+void func_800AA574(void) {
+    SavePartyMember* pm;
+    u32 materia;
+    s32 total;
+    s32 ap;
+    s32 maxAp;
+    s32 i;
+    s32 j;
+
+    total = 0;
+    pm = g_BattleWork.party[g_CurrentAction->actorId].partyMember;
+    for (i = 0; i < 8; i++) {
+        materia = pm->materia_weapon[i];
+        if (materia != -1) {
+            ap = materia >> 8;
+            maxAp = 0;
+            for (j = 0; j < 4; j++) {
+                if (g_MateriaData[materia & 0xFF].levelUpApLimits[j] != 0xFFFF) {
+                    maxAp = g_MateriaData[materia & 0xFF].levelUpApLimits[j] * 100;
+                }
+            }
+            if (maxAp < ap) {
+                ap = maxAp;
+            }
+            total += ap;
+        }
+    }
+    g_CurrentAction->power = (total / 10000) * g_CurrentAction->unkC4 / 16 + 1;
+}
 
 static void func_800AA688(void) {
     s32 var_a0;
@@ -2063,11 +3400,273 @@ static s32 BattleGetRndOpponentBit(s32 arg0) {
     return BattleOpcodeGetRndBit(g_BattleData.unk14C & var_v0) & 0xFFFF;
 }
 
-INCLUDE_ASM("asm/us/battle/nonmatchings/battle", func_800AA738);
+extern u8 D_800E7BBC[]; // pairs: single-target animation, all-target animation
 
-INCLUDE_ASM("asm/us/battle/nonmatchings/battle", func_800AA950);
+// Queues the display entry of the current action for the targets in mask.
+void func_800AA738(s32 mask) {
+    BattleActionQueueEntry* entry;
+    s32 animId;
+    s32 i;
 
-INCLUDE_ASM("asm/us/battle/nonmatchings/battle", BattleActionType09);
+    entry = BattleActionQueueAlloc();
+    g_CurrentAction->unkB8 = SysCountActiveBits(mask);
+    entry->actionId = g_CurrentAction->actorId;
+    entry->unk1 = g_CurrentAction->unk1C;
+    entry->unk5 = g_CurrentAction->unk20;
+    if (g_CurrentAction->actorId >= START_ENEMY && (g_CurrentAction->attackerStatus & STATUS_FROG) &&
+        entry->unk5 != 0x34) {
+        if (g_CurrentAction->cmdIndex == 0x20 && g_CurrentAction->unk24 == 0xFF) {
+            entry->unk5 = 0x14;
+        } else if (g_CurrentAction->cmdIndex <= 0x20) {
+            entry->unk5 = 0x1D;
+        }
+    }
+    if (g_CurrentAction->actorId < NUM_PARTY && (g_CurrentAction->unkB8 >= 2 || (g_CurrentAction->unk90 & 0x20000))) {
+        animId = entry->unk5;
+        for (i = 0; i < 14; i += 2) {
+            if (animId == D_800E7BBC[i]) {
+                entry->unk5 = D_800E7BBC[i + 1];
+                break;
+            }
+        }
+    }
+    entry->unk3 = g_CurrentAction->cmdIndex;
+    entry->unk2 = g_CurrentAction->unk24;
+    entry->unk8 = (g_CurrentAction->unkB8 >= 2) ? g_CurrentAction->unk64 : g_CurrentAction->unk60;
+    entry->unk6 = g_CurrentAction->unk98;
+    entry->unk4 = 0;
+}
+
+// Cover: a party member in the target's zone may take the hit for it.
+void func_800AA950(BattleQueueTargetEntry* entry) {
+    s32 target;
+    s32 cover;
+    s32 candidates;
+    s32 flags;
+    s32 i;
+    s32 zone;
+    u16 zoneMask;
+
+    target = entry->targetId;
+    for (zone = 0; zone < NUM_ZONES; zone++) {
+        zoneMask = g_BattleData.unitZoneMask[zone];
+        if ((zoneMask >> target) & 1) {
+            break;
+        }
+    }
+    if (target >= 3 || !g_CurrentAction->power || target == g_CurrentAction->actorId || g_CurrentAction->unkB8 != 1) {
+        return;
+    }
+    flags = g_CurrentAction->unk80[0] | g_CurrentAction->unk80[1] | g_CurrentAction->unk80[2];
+    if (g_CurrentAction->unk6C & 4 || flags & 0x800) {
+        return;
+    }
+    if (g_CurrentAction->cmdIndex == 0x20 && g_CurrentAction->unk24 != 0xFF) {
+        return;
+    }
+    candidates = 0;
+    for (i = 0; i < 3; i++) {
+        if (g_BattleWork.turn[i].turnFlags & 8 || !((zoneMask >> i) & 1)) {
+            continue;
+        }
+        cover = g_ActiveCharacters[i].coverChance;
+        if (!cover || g_CurrentAction->actorId == i || target == i || g_BattleState.combatant[i].status & 0x86805C45) {
+            continue;
+        }
+        if ((u8)SysGetRandomByteRange(100) < cover) {
+            candidates |= 1 << i;
+        }
+    }
+    candidates = SysSelectRandomBit(candidates & g_BattleState.playerUnitMask);
+    if (candidates) {
+        entry->targetId = SysGetLsbNumber(candidates);
+        entry->attackerId = target;
+        g_BattleState.combatant[entry->targetId].coverTargetSlot = g_BattleState.combatant[target].formationIndex;
+    }
+}
+
+extern u16 D_800F4924[];
+void func_800A2B28(s32 arg0);
+static void BattleDropDyingEnemiesFromTargets(void);
+static void BattleMainDmgCalculation(s32 arg0, s32 arg1);
+static void func_800AB9C4(s32 arg0, s32 arg1);
+void func_800ACA4C(s32 arg0);
+s32 func_800ACB98(void);
+void BattleSetFormulaAndBaseDmg(void);
+
+void BattleActionType09(void) {
+    s32 i;
+    s32 j;
+    s32 mask;
+    s32 pick;
+    s32 cmd;
+    s32 targets;
+    s32 action;
+    s32 k;
+
+    D_800F4920 = 0;
+    if (g_CurrentAction->unk20 == -1) {
+        return;
+    }
+    cmd = g_CurrentAction->unkDC;
+    if (cmd != -1) {
+        func_800ACA4C(cmd);
+        return;
+    }
+    if (g_CurrentAction->cmdIndex < 0x21 && func_800ACB98()) {
+        return;
+    }
+    if (g_CurrentAction->unkF0) {
+        func_800A2B28(g_CurrentAction->unkF0);
+    }
+    g_CurrentAction->unkEC = g_CurrentAction->allowedTargetsMask;
+    g_CurrentAction->unkC4 = g_CurrentAction->power;
+    if (--g_CurrentAction->unkB4 != -1) {
+        do {
+            for (i = 0; i < 8; i++) {
+                action = g_CurrentAction->unkD0[i];
+                if (action != 0xFF) {
+                    g_CurrentAction->unkD0[i] = 0xFF;
+                    g_CurrentAction->unk98 = g_CurrentAction->absoluteActionIndex = action & ~0x80;
+                    g_CurrentAction->targetFlags = 0xFF;
+                    func_800A8E34();
+                    if (action & 0x80) {
+                        g_CurrentAction->unk6C &= ~0x2000;
+                    }
+                    break;
+                }
+            }
+            D_800F4958 = 0;
+            g_CurrentAction->allowedTargetsMask = g_CurrentAction->unkEC;
+            g_CurrentAction->unkFC = g_CurrentAction->unkB0;
+            func_800AF9C8();
+            BattleDropDyingEnemiesFromTargets();
+            if (g_CurrentAction->unk90 & 0x80000) {
+                for (i = 0; i < 10; i++) {
+                    if ((g_CurrentAction->allowedTargetsMask >> i) & 1 && g_BattleState.combatant[i].status & 1) {
+                        g_CurrentAction->allowedTargetsMask &= ~(1 << i);
+                    }
+                }
+                if (!g_CurrentAction->allowedTargetsMask) {
+                    func_800A2CC4(g_CurrentAction->unk20);
+                    break;
+                }
+            } else if (!g_CurrentAction->allowedTargetsMask) {
+                func_800ACA4C(g_CurrentAction->unkDC);
+                break;
+            }
+            for (i = 0; i < 10; i++) {
+                D_800F4938[i] = 0;
+                D_800F494C[i] = -1;
+            }
+            BattleSetFormulaAndBaseDmg();
+            D_800F4920 |= 9;
+            D_800F4938[g_CurrentAction->actorId] = g_CurrentAction->allowedTargetsMask;
+            while (D_800F4920 & 1) {
+                if (D_800F4920 & 6) {
+                    D_800F4920 &= ~2;
+                    if (g_CurrentAction->cmdIndex != 3) {
+                        g_CurrentAction->unk1C = 3;
+                    }
+                }
+                for (i = 0; i < 10; i++) {
+                    D_800F4924[i] = D_800F4938[i];
+                    D_800F4938[i] = 0;
+                }
+                for (i = 0; i < 10; i++) {
+                    targets = D_800F4924[i];
+                    if (targets) {
+                        g_CurrentAction->unkF4 = i;
+                        g_CurrentAction->unkE0 = 0;
+                        g_CurrentAction->unkB0 = g_CurrentAction->unkFC;
+                        func_800A2EFC();
+                        func_800AA738(targets);
+                        do {
+                            g_CurrentAction->allowedTargetsMask = targets;
+                            pick = g_CurrentAction->unkB0 != 0;
+                            if (g_CurrentAction->unkAC && (g_CurrentAction->targetFlags & 0xC) != 4) {
+                                pick = 1;
+                            }
+                            if (g_CurrentAction->targetFlags & 0x80) {
+                                pick = 1;
+                            }
+                            if (g_CurrentAction->cmdIndex == 3) {
+                                pick = 0;
+                            }
+                            if (pick) {
+                                g_CurrentAction->allowedTargetsMask =
+                                    SysSelectRandomBit(g_CurrentAction->allowedTargetsMask);
+                            }
+                            for (j = 0; j < 10; j++) {
+                                if ((g_CurrentAction->allowedTargetsMask >> j) & 1) {
+                                    BattleMainDmgCalculation(i, j);
+                                }
+                            }
+                        } while (g_CurrentAction->unkB0 && --g_CurrentAction->unkB0);
+                        func_800A317C();
+                        func_800A8E84(5);
+                    }
+                }
+                for (i = 0; i < 10; i++) {
+                    if (g_BattleWork.turn[i].action09Data1) {
+                        func_800AB9C4(i, 0);
+                    }
+                    if (g_BattleWork.turn[i].action09Data2) {
+                        func_800AB9C4(i, 1);
+                    }
+                }
+                if (!(D_800F4920 & 2)) {
+                    if (g_CurrentAction->unkAC && --g_CurrentAction->unkAC) {
+                        mask = g_CurrentAction->allowedTargetsMask;
+                        if (g_CurrentAction->cmdIndex == 3) {
+                            mask = g_BattleData.unk14C & 0x3F0;
+                        }
+                        if (mask) {
+                            for (k = 0; k < 10; k++) {
+                                if (g_BattleState.combatant[k].status & 1) {
+                                    mask &= ~(1 << k);
+                                }
+                            }
+                            D_800F4938[g_CurrentAction->actorId] = mask;
+                            if (!mask) {
+                                g_CurrentAction->unkAC = 0;
+                            }
+                        }
+                        if (g_CurrentAction->unkAC) {
+                            D_800F4920 |= 4;
+                        } else {
+                            D_800F4920 &= ~1;
+                        }
+                    } else {
+                        D_800F4920 &= ~1;
+                    }
+                }
+                if (!(g_CurrentAction->unk90 & 0x1000)) {
+                    g_CurrentAction->unk60 = -1;
+                } else {
+                    g_CurrentAction->unk60 = -4;
+                }
+                g_CurrentAction->unk64 = g_CurrentAction->unk60;
+            }
+            if (g_CurrentAction->unk20 == 0x18) {
+                g_CurrentAction->unk20 = 0x19;
+            } else if (g_CurrentAction->unk20 == 0x19) {
+                g_CurrentAction->unk20 = 0x1A;
+            } else if (g_CurrentAction->unk20 == 0x1A) {
+                g_CurrentAction->unk20 = 0x1B;
+            } else if (g_CurrentAction->unk20 == 0x16) {
+                g_CurrentAction->unk20 = 0x17;
+                g_CurrentAction->unkEC = g_CurrentAction->allowedTargetsMask;
+            }
+        } while (--g_CurrentAction->unkB4 != -1);
+    }
+    if (g_CurrentAction->unk90 & 0x10000) {
+        func_800A2CC4(0x47);
+    }
+    if (g_CurrentAction->unkE4 != -1) {
+        BattleQueueIntroCamera(g_CurrentAction->unkE4);
+    }
+}
 
 void BattleResolveAffinityPreDamage(void) {
     s32 tmp;
@@ -2216,7 +3815,7 @@ void func_800AB830(s32 arg0, s32 arg1) {
     }
 
     g_CurrentAction->tmpDamage = damage;
-    func_800AD0FC();
+    BattleApplyDamageAndChargeLimitGauge();
 
     if (g_BattleState.combatant[arg0].status & STATUS_DEATH) {
         flags |= 4;
@@ -2485,7 +4084,7 @@ static void BattleMainDmgCalculation(s32 arg0, s32 arg1) {
         g_CurrentAction->unk218 |= 0x800000;
     }
 
-    func_800AD0FC();
+    BattleApplyDamageAndChargeLimitGauge();
     if ((g_CurrentAction->unk218 & 0x40001) == 0x40001) {
         g_CurrentAction->unk218 &= ~2;
     }
@@ -2756,7 +4355,53 @@ static s32 BattleIsDamageNullified(s32 arg0) {
     return func_800ACD88(arg0) != 0 || (g_BattleState.combatant[arg0].status & (STATUS_PEERLESS | STATUS_PETRIFY)) != 0;
 }
 
-INCLUDE_ASM("asm/us/battle/nonmatchings/battle", func_800ACE88);
+// Rolls the chance to inflict the action's statuses on the current target.
+s32 func_800ACE88(void) {
+    s32 chance;
+    s32 diff;
+    s32 statuses;
+    s32 result;
+
+    chance = g_CurrentAction->unk8C;
+    diff = (u8)g_BattleState.combatant[g_CurrentAction->actorId].magAttack -
+           g_BattleState.combatant[g_CurrentAction->targetId].magDefence;
+    statuses = g_CurrentAction->unk80[0] | g_CurrentAction->unk80[1] | g_CurrentAction->unk80[2];
+    result = 1;
+    // Dead code: diff is clamped and never read again. The compiler keeps only
+    // the subtraction. The upper bound is read from memory (a constant gives
+    // another schedule), but the load is dropped too, so the binary does not
+    // show which value it was: unk94 is a stand-in that gives the same code.
+    if (diff > g_CurrentAction->unk94) {
+        diff = g_CurrentAction->unk94;
+    } else if (diff < 0) {
+        diff = 0;
+    }
+    if ((g_CurrentAction->targetStatus & STATUS_FROG) == statuses) {
+        chance = 0xFC;
+    }
+    if ((g_CurrentAction->targetStatus & STATUS_SMALL) == statuses) {
+        chance = 0xFC;
+    }
+    if (g_CurrentAction->targetId < NUM_PARTY && (statuses & 0x900100)) {
+        chance = 0xFC;
+    }
+    if (chance < 0xFC) {
+        chance += chance * g_CurrentAction->unkE8 / 100;
+        if ((g_CurrentAction->targetFlags & 0xC) != 4 && g_CurrentAction->unkB8 >= 2) {
+            chance = chance * 2 / 3;
+        }
+        if (g_CurrentAction->unkAC) {
+            chance >>= 1;
+        }
+        if ((SysGetRandomByteRange(100) & 0xFF) + 1 >= chance) {
+            result = 0;
+        }
+    }
+    if ((statuses & STATUS_DEATH) && ((g_BattleSceneContext.unk1E88 >> g_CurrentAction->targetId) & 1)) {
+        result = 0;
+    }
+    return result;
+}
 
 // arg0 never got a ring slot from BattleAllocImpactData (still unassigned) --
 // queue a placeholder display entry via BattleCreateImpactData anyway. targetProtectionStatus here
@@ -2774,7 +4419,68 @@ static void BattleQueueUnassignedResultDisplay(BattleQueueTargetEntry* entry) {
     }
 }
 
-INCLUDE_ASM("asm/us/battle/nonmatchings/battle", func_800AD0FC);
+// Applies the pending damage or healing to the target, and fills the limit
+// bar of a party member that an enemy hit.
+void BattleApplyDamageAndChargeLimitGauge(void) {
+    BattleUnit* target = &g_BattleState.combatant[g_CurrentAction->targetId];
+    s32 isHeal = g_CurrentAction->damageFlags & 1;
+    u32 oldValue;
+    u32 baseCharge;
+    s32 mult;
+    s32 limitBar;
+
+    if (g_CurrentAction->tmpDamage == 0) {
+        return;
+    }
+
+    // oldValue is shared by the MP and HP paths; separate temps don't match (copy-paste from HP branch, or a macro?)
+    if (g_CurrentAction->damageFlags & 4) {
+        oldValue = target->curMP;
+        target->curMP = SysAddSubWithMaxMinBound(oldValue, g_CurrentAction->tmpDamage, target->maxMP, isHeal);
+        return;
+    }
+
+    oldValue = target->curHP;
+    target->curHP = SysAddSubWithMaxMinBound(oldValue, g_CurrentAction->tmpDamage, target->maxHP, isHeal);
+    if (target->curHP == 0 && oldValue != 0) {
+        target->status |= STATUS_DEATH;
+
+        if (g_CurrentAction->unk90 & 0x2000) {
+            func_800A2DB0();
+        }
+    }
+
+    // only party members charge their limit gauge, and only from enemy attacks
+    if (g_CurrentAction->targetId >= NUM_PARTY || g_CurrentAction->actorId < START_ENEMY || isHeal) {
+        return;
+    }
+
+    if (g_CurrentAction->partyWork->limitLevel >= 4 || g_BattleWork.turn[g_CurrentAction->targetId].turnFlags & 8) {
+        return;
+    }
+
+    mult = 256;
+    limitBar = g_CurrentAction->partyWork->limitBar;
+    if (g_CurrentAction->partyWork->limitBreakHPDivisor == 0) {
+        SysSetEngineErrorCode(0x22);
+        return;
+    }
+
+    // charge = damage * 300 / maxHP * 256 / limitBreakHPDivisor, doubled under
+    // Fury and halved under Sadness, capped at a full gauge (255)
+    baseCharge = g_CurrentAction->tmpDamage * 300 / target->maxHP;
+    if (g_CurrentAction->targetStatus & STATUS_FURY) {
+        mult = 512;
+    } else if (g_CurrentAction->targetStatus & STATUS_SADNESS) {
+        mult = 128;
+    }
+    limitBar += baseCharge * mult / g_CurrentAction->partyWork->limitBreakHPDivisor;
+    if (limitBar > 255) {
+        limitBar = 255;
+    }
+
+    g_CurrentAction->partyWork->limitBar = limitBar;
+}
 
 void func_800AD324(s32 arg0, s32 arg1, s32 arg2, s32 arg3) {
     s32 temp_t0;
@@ -2847,10 +4553,59 @@ void BattleHitFormulaInit(void) {
     }
 }
 
-INCLUDE_ASM("asm/us/battle/nonmatchings/battle", BattleDmgFormulaRun);
+extern int (* const g_BattleHitFormulaJmpTbl[])();
 
-const s8 D_800A04B0[] = {0x0A, 0x0B, 0x0C, 0x0D, 0x1E, 0x1F, 0x20, 0x21, 0x22, 0x7F, 0x03, 0x34};
-INCLUDE_ASM("asm/us/battle/nonmatchings/battle", BattleSetFormulaAndBaseDmg);
+// Runs the hit formula opcodes of the action up to the delimiter, then the
+// damage formula when the action has power.
+void BattleDmgFormulaRun(void) {
+    s32 pos = g_BattleHitFormulaOffs[g_CurrentAction->unkA0];
+    void (*dmgFormula)(void) = g_BattleDmgFormulaJmpTbl[g_CurrentAction->unkA4];
+    s32 opcode;
+
+    while ((opcode = g_BattleHitFormulaOpcodeStream[pos++]) != HIT_OPCODE_DELIM) {
+        g_BattleHitFormulaJmpTbl[opcode]();
+    }
+    if (g_CurrentAction->power != 0 && dmgFormula) {
+        func_800A8E84(0);
+        dmgFormula();
+        func_800A8E84(1);
+    }
+}
+
+extern u8 D_800E7BEC[];
+
+const u8 D_800A04B0[] = {0x0A, 0x0B, 0x0C, 0x0D, 0x1E, 0x1F, 0x20, 0x21, 0x22, 0x7F, 0x03, 0x34};
+// Splits the damage byte into the formula class (high nibble) and the formula
+// (low nibble), applies the class flags of D_800E7BEC, and sets the attack stat
+// from the attacker's magic or physical attack.
+void BattleSetFormulaAndBaseDmg(void) {
+    s32 damageType;
+    s32 flags;
+
+    damageType = g_CurrentAction->unk40;
+    g_CurrentAction->unkA0 = (damageType & 0xF0) >> 4;
+    g_CurrentAction->unkA4 = damageType & 0xF;
+    flags = D_800E7BEC[g_CurrentAction->unkA0];
+    if (flags & 1) {
+        g_CurrentAction->unk6C &= ~4;
+    }
+    if (flags & 2) {
+        g_CurrentAction->unkA4 |= 0x10;
+    }
+    if (flags & 4) {
+        g_CurrentAction->unkBC = D_800A04B0[g_CurrentAction->unkA4];
+        g_CurrentAction->unkA4 = 1;
+    }
+    if (g_CurrentAction->unk6C & 4) {
+        g_CurrentAction->attackStat = BattleApplyStatMult(
+            g_CurrentAction->actorId, (u8)g_BattleState.combatant[g_CurrentAction->actorId].magAttack,
+            STAT_MULT_MAG_ATTACK);
+    } else {
+        g_CurrentAction->attackStat = BattleApplyStatMult(
+            g_CurrentAction->actorId, g_BattleState.combatant[g_CurrentAction->actorId].physAttack,
+            STAT_MULT_PHYS_ATTACK);
+    }
+}
 
 static s32 BattleAddBarriersModifier(s32 arg0) {
     if (g_CurrentAction->unk6C & 4) {
@@ -2993,9 +4748,37 @@ void BattleSetTmpDmgAsMagical(void) {
         BattleAddSplitQuaterModifier(BattleApplySadnessDamageReduction(var_v1 >> 0xD), temp_s0)));
 }
 
-INCLUDE_ASM("asm/us/battle/nonmatchings/battle", func_800ADC70);
+// Damage from a fraction (power / 32) of the target's current HP or MP.
+void func_800ADC70(void) {
+    s32 damage;
 
-INCLUDE_ASM("asm/us/battle/nonmatchings/battle", BattleLowerFunc04);
+    if (g_CurrentAction->unk6C & 1) {
+        damage = g_BattleState.combatant[g_CurrentAction->targetId].curHP;
+    } else {
+        damage = g_BattleState.combatant[g_CurrentAction->targetId].curMP;
+    }
+    damage = damage * g_CurrentAction->power / 32;
+    if (g_CurrentAction->unkAC) {
+        damage >>= 1;
+    }
+    g_CurrentAction->tmpDamage = damage;
+}
+
+// Damage from a fraction (power / 32) of the target's maximum HP or MP.
+void BattleLowerFunc04(void) {
+    s32 damage;
+
+    if (g_CurrentAction->unk6C & 1) {
+        damage = g_BattleState.combatant[g_CurrentAction->targetId].maxHP;
+    } else {
+        damage = g_BattleState.combatant[g_CurrentAction->targetId].maxMP;
+    }
+    damage = damage * g_CurrentAction->power / 32;
+    if (g_CurrentAction->unkAC) {
+        damage >>= 1;
+    }
+    g_CurrentAction->tmpDamage = damage;
+}
 
 static s32 BattleAddSplitQuaterModifier(s32 arg0, s32 arg1);
 static s32 BattleAddBarriersModifier(s32 arg0);
@@ -3363,7 +5146,7 @@ void BattleRollPhysicalHit();
 void BattleRollMagicalHit();
 static void BattleRollCriticalHit(void);
 static int BattleUpperFunc03();
-int BattleUpperFunc06();
+void BattleUpperFunc06(void);
 static void BattleUpperFunc07(void);
 int (* const g_BattleHitFormulaJmpTbl[])() = {
     (void*)BattleRollPhysicalHit,
@@ -3372,7 +5155,7 @@ int (* const g_BattleHitFormulaJmpTbl[])() = {
     BattleUpperFunc03,
     BattleUpperFunc03,
     BattleUpperFunc03,
-    BattleUpperFunc06,
+    (void*)BattleUpperFunc06,
     (void*)BattleUpperFunc07,
 };
 // ___end
@@ -3604,7 +5387,68 @@ void BattleClearActorSlotReferences(s32 arg0, s32 arg1, s32 arg2) {
 void BattleInitUnitAction(s32 index);
 void func_800AF63C(s32 arg0) { BattleInitUnitAction(arg0); }
 
-INCLUDE_ASM("asm/us/battle/nonmatchings/battle", func_800AF65C);
+extern u8 D_800E7CBC[32];
+extern u8 D_800E7CDC[32];
+extern void (*D_800E7C7C[])(s32 unit, s32 statusBit, s32 isSet);
+
+// Drops the statuses a dead unit may not keep, then runs one handler for each
+// status bit that changed since the last call: D_800E7CBC names the handler
+// for a bit that was set and D_800E7CDC for one that was cleared. A handler
+// runs once per unit and call. Returns 1 when a handler changed a status again.
+s32 func_800AF65C(void) {
+    s32 changed;
+    s32 i;
+    s32 j;
+    s32 status;
+    s32 prevStatus;
+    s32 diff;
+    s32 bit;
+    s32 applied;
+    s32 isSet;
+    s32 mask;
+    u8 handler;
+
+    changed = 0;
+    for (i = 0; i < NUM_BATTLE_ACTOR; i++) {
+        if (g_BattleState.combatant[i].status & 1) {
+            g_BattleState.combatant[i].status &= g_BattleWork.turn[i].statusProtectionMask | 0x80001801;
+        }
+    }
+    for (i = 0; i < NUM_BATTLE_ACTOR; i++) {
+        status = g_BattleState.combatant[i].status;
+        prevStatus = g_BattleState.combatant[i].prevStatus;
+        g_BattleState.combatant[i].prevStatus = status;
+        applied = 0;
+        if (g_BattleState.combatant[i].actorId != -1) {
+            if (prevStatus != status) {
+                bit = 1;
+                diff = prevStatus ^ status;
+                for (j = 0; j < 32; j++) {
+                    if (bit & diff) {
+                        isSet = (bit & status) != 0;
+                        if (isSet) {
+                            handler = D_800E7CBC[j];
+                        } else {
+                            handler = D_800E7CDC[j];
+                        }
+                        if (handler != 0xFF) {
+                            mask = (1 << handler) & ~0x6000;
+                            if (!(applied & mask)) {
+                                applied |= mask;
+                                D_800E7C7C[handler](i, j, isSet);
+                            }
+                        }
+                    }
+                    bit <<= 1;
+                }
+            }
+            if (g_BattleState.combatant[i].prevStatus != g_BattleState.combatant[i].status) {
+                changed = 1;
+            }
+        }
+    }
+    return changed;
+}
 
 static s32 BattleStatusBitToTimerIndex(s32 statusBit) {
     s32 result;
@@ -4096,7 +5940,59 @@ static void BattleUpperFunc07(void) {
     }
 }
 
-INCLUDE_ASM("asm/us/battle/nonmatchings/battle", BattleUpperFunc06);
+// Manipulate: the hit check. One manipulated enemy per party member, and none twice.
+void BattleUpperFunc06(void) {
+    s32 success;
+    s32 target;
+    s32 chance;
+    s32 i;
+    u16 args[2];
+    u8 formationIndex;
+
+    success = 0;
+    target = g_CurrentAction->targetId;
+    for (i = 0; i < 3; i++) {
+        if (g_BattleWork.party[i].unk6 == target) {
+            break;
+        }
+    }
+    if (i == 3 && target >= 4 && g_CurrentAction->actorId < 3 && !g_BattleWork.party[g_CurrentAction->actorId].unk6 &&
+        !(g_CurrentAction->targetStatus & 0x400000) && (u16)g_BattleWork.turn[target].atbIncrement != 0 &&
+        !(g_CurrentAction->affinityFlags & 0x20)) {
+        chance = g_CurrentAction->characterLevel + 50 - g_CurrentAction->targetLevel;
+        if (chance < 0) {
+            chance = 0;
+        }
+        if (g_CurrentAction->unkB8 >= 2) {
+            chance = chance * 4 / 5;
+        }
+        if (g_CurrentAction->unkAC) {
+            chance >>= 1;
+        }
+        if (g_CurrentAction->affinityFlags & 2) {
+            chance = 0xFF;
+        }
+        if (g_BattleWork.turn[g_CurrentAction->actorId].accessoryEffectId == 5 && chance < 100) {
+            chance = 100;
+        }
+        if (SysGetRandomByteRange(100) < chance) {
+            success = 1;
+        }
+    }
+    if (success) {
+        args[1] = 0xFFFF;
+        args[0] = target;
+        formationIndex = g_BattleWork.turn[target].formationIndex;
+        if (formationIndex != 0xFF) {
+            args[1] = formationIndex;
+        }
+        g_BattleWork.party[g_CurrentAction->actorId].unk6 = target;
+        BattleAddStringToDisplay(g_CurrentAction->actorId, 0x5A, 1, (s16*)args);
+        g_CurrentAction->unkE4 = -1;
+    } else {
+        g_CurrentAction->unk218 |= 1;
+    }
+}
 
 static int BattleUpperFunc03(void) {}
 
@@ -4209,9 +6105,33 @@ static s32 BattleUnitIsOnPartyTeam(s32 arg0) {
     return count & 1;
 }
 
-INCLUDE_ASM("asm/us/battle/nonmatchings/battle", BattleGetRndItemIdForSteal);
+// Picks one of the enemy's four drop slots of the given kind (the top two bits
+// of the rate byte). The low six bits are the chance out of 64, scaled by
+// `multiplier` / 256. Returns the item id, or 0xFFFF when no slot wins.
+s32 BattleGetRndItemIdForSteal(SceneEnemy* enemyData, s32 kind, s32 always, s32 multiplier) {
+    SceneEnemy* enemy;
+    s32 item = 0xFFFF;
+    s32 i;
+    s32 chance;
 
-static void BattleAddStringToDisplay(s32 arg0, s32 arg1, s32 arg2, s16* args) {
+    for (i = 0, enemy = enemyData; i < 4; i++) {
+        if ((enemy->dropItemRates[i] & ~0x3F) == kind) {
+            chance = enemy->dropItemRates[i] & 0x3F;
+            if (always) {
+                chance = 0x100;
+            } else {
+                chance = chance * multiplier / 256;
+            }
+            if (chance >= (SysGetRandomByteFromTable() & 0x3F)) {
+                item = enemy->dropItemIDs[i];
+                break;
+            }
+        }
+    }
+    return item;
+}
+
+void BattleAddStringToDisplay(s32 arg0, s32 arg1, s32 arg2, s16* args) {
     func_800A31A0(arg0, 2, arg2, BattleAddMessageToStringBuffer((u8*)SysGetKernBattleTextById(arg1), args) + 0x100);
 }
 
@@ -4252,7 +6172,7 @@ static void BattleQueueEffect(
 
 // find arg0 in g_BattleSceneContext.attackIDs[]; returns its index, or 0x20 (and signals
 // SysSetEngineErrorCode) if it is not present
-static s32 BattleGetAttackIdInSceneByAttackId(s32 arg0) {
+s32 BattleGetAttackIdInSceneByAttackId(s32 arg0) {
     s32 i;
     u16* p;
 
@@ -4309,7 +6229,7 @@ static u32 func_800B12DC(void) {
 // invalidates (unk2 = -1) any occupied actionQueue entry (unk0 != 0xFF)
 // of category arg0 whose priority is >= arg1; see BattleCopyBattleActionToBattleQueue, which pushes
 // entries into this same queue
-static void BattleInvalidateQueuedMessages(s32 arg0, s32 arg1) {
+void BattleInvalidateQueuedMessages(s32 arg0, s32 arg1) {
     s32 i;
 
     for (i = 0; i < LEN(g_BattleSceneContext.actionQueue); i++) {
@@ -4667,7 +6587,364 @@ static s32 BattleScriptCollapseVarBank(s32 arg0) {
     return i;
 }
 
-INCLUDE_ASM("asm/us/battle/nonmatchings/battle", BattleOpcodeCycle);
+extern s32 D_800E7CFC[];
+static s32 func_800B2C60(s32 arg0);
+static void func_800B2CAC(s32 arg0, s32 arg1);
+void func_800B2CFC(s32 arg0, s32 arg1);
+u16 BattleGetRndU16(void);
+static s32 BattleOpcodeCountActiveBits(u16 arg0);
+static void BattleQueueOpcodeAction(s16 unitId, s16 actionType, s16 attackIndex);
+
+void BattleOpcodeCycle(s32 actorId, s32 script, s32 presetIdx) {
+    s32 args[82];
+    s32 done;
+    s32 i;
+    s32 j;
+    s32 bit;
+
+    done = 0;
+    D_800F4AC0 = (u8*)script;
+    D_800F4AC4 = (BattleScriptVm*)g_CurrentAction;
+    D_800F4AC4->unk0 = actorId;
+    D_800F4AC4->pc = 0;
+    D_800F4AC4->sp = 0x200;
+    while (!done) {
+        bit = 1;
+        D_800F4AC4->opcode = D_800F4AC0[D_800F4AC4->pc++];
+        D_800F4AC4->unk10 = D_800F4AC4->opcode & 0xF;
+        D_800F4AC4->unk14 = D_800F4AC4->opcode >> 4;
+        switch (D_800F4AC4->unk14) {
+        case 0: {
+            s32 addr = BattleScriptReadU16() & 0xFFFF;
+
+            if (addr >= 0x4000) {
+                for (i = 0; i < 10; i++) {
+                    D_800F4AC4->var[0][i] = BattleOpcodeReadVal(i, D_800F4AC4->opcode, addr);
+                }
+                D_800F4AC4->unk28[0] = 0x3FF;
+                BattleOpcodeStoreVal(D_800F4AC4->unk10 + 0x20);
+            } else {
+                D_800F4AC4->var[0][0] = BattleOpcodeReadVal(D_800F4AC4->unk0, D_800F4AC4->opcode, addr);
+                BattleOpcodeStoreVal(D_800F4AC4->opcode);
+            }
+            break;
+        }
+        case 1:
+            D_800F4AC4->var[0][0] = BattleScriptReadU16() & 0xFFFF;
+            BattleOpcodeStoreVal(D_800F4AC4->opcode);
+            break;
+        case 3: {
+            s32 width;
+
+            D_800F4AC4->unk20[1] = 0;
+            D_800F4AC4->unk18[1] = 0;
+            D_800F4AC4->unk28[1] = 0x3FF;
+            if (D_800F4AC4->unk10 != 7) {
+                BattleOpcodeLoadVal(1);
+            }
+            BattleOpcodeLoadVal(0);
+            for (i = 0; i < 10; i++) {
+                if (((D_800F4AC4->unk28[0] & D_800F4AC4->unk28[1]) >> i) & 1) {
+                    D_800F4AC4->var[0][i] = BattleOpcodeMakeMath(i, i);
+                }
+            }
+            width = D_800F4AC4->unk20[0];
+            if (width < D_800F4AC4->unk20[1]) {
+                width = D_800F4AC4->unk20[1];
+            }
+            if (D_800F4AC4->unk18[0] || D_800F4AC4->unk18[1]) {
+                D_800F4AC4->unk28[0] &= D_800F4AC4->unk28[1];
+                width |= 0x20;
+            }
+            BattleOpcodeStoreVal(width);
+            break;
+        }
+        case 4: {
+            s32 mask = 0;
+
+            BattleOpcodeLoadVal(1);
+            BattleOpcodeLoadVal(0);
+            for (i = 0; i < 10; i++) {
+                if (((D_800F4AC4->unk28[0] & D_800F4AC4->unk28[1]) >> i) & 1) {
+                    if (BattleScriptCompare(i, i)) {
+                        mask |= 1 << i;
+                    }
+                }
+            }
+            if (!D_800F4AC4->unk18[0] && !D_800F4AC4->unk18[1]) {
+                D_800F4AC4->var[0][0] = mask != 0;
+                BattleOpcodeStoreVal(0);
+            } else {
+                D_800F4AC4->var[0][0] = mask;
+                BattleOpcodeStoreVal(2);
+            }
+            break;
+        }
+        case 5:
+            switch (D_800F4AC4->unk10) {
+            case 0:
+                BattleOpcodeLoadVal(1);
+                BattleOpcodeLoadVal(0);
+                D_800F4AC4->var[0][0] = BattleOpcodeValueConvertToBool(1) & BattleOpcodeValueConvertToBool(0);
+                BattleOpcodeStoreVal(0);
+                break;
+            case 1:
+                BattleOpcodeLoadVal(1);
+                BattleOpcodeLoadVal(0);
+                D_800F4AC4->var[0][0] = BattleOpcodeValueConvertToBool(1) | BattleOpcodeValueConvertToBool(0);
+                BattleOpcodeStoreVal(0);
+                break;
+            case 2:
+                BattleOpcodeLoadVal(0);
+                D_800F4AC4->var[0][0] = !BattleOpcodeValueConvertToBool(0);
+                BattleOpcodeStoreVal(0);
+                break;
+            }
+            break;
+        case 6: {
+            s32 n = 0;
+
+            D_800F4AC4->var[0][0] = 0;
+            switch (D_800F4AC4->unk10) {
+            case 2:
+                n = 1;
+                D_800F4AC4->var[0][0] |= D_800F4AC0[D_800F4AC4->pc + 2] << 16;
+            case 1:
+                n++;
+                D_800F4AC4->var[0][0] |= D_800F4AC0[D_800F4AC4->pc + 1] << 8;
+            case 0:
+                D_800F4AC4->var[0][0] |= D_800F4AC0[D_800F4AC4->pc];
+                D_800F4AC4->pc += n + 1;
+                BattleOpcodeStoreVal(D_800E7CFC[n]);
+                break;
+            }
+            break;
+        }
+        case 7: {
+            switch (D_800F4AC4->unk10) {
+            case 0: {
+                s32 addr = (u16)BattleScriptReadU16();
+
+                BattleOpcodeLoadVal(0);
+                BattleScriptCollapseVarBank(0);
+                if (!D_800F4AC4->var[0][0]) {
+                    D_800F4AC4->pc = addr;
+                }
+                break;
+            }
+            case 1: {
+                s32 addr = (u16)BattleScriptReadU16();
+
+                BattleOpcodeLoadVal(1);
+                BattleScriptCollapseVarBank(1);
+                BattleOpcodeLoadValWithoutPop(0);
+                BattleScriptCollapseVarBank(0);
+                if (D_800F4AC4->var[0][0] != D_800F4AC4->var[1][0]) {
+                    D_800F4AC4->pc = addr;
+                }
+                break;
+            }
+            case 2:
+                D_800F4AC4->pc = BattleScriptReadU16() & 0xFFFF;
+                break;
+            case 3:
+                done = 1;
+                break;
+            case 4:
+                BattleOpcodeLoadVal(0);
+                break;
+            case 5:
+                BattleOpcodeLoadVal(0);
+                if (presetIdx >= 0) {
+                    func_800A64A0(presetIdx, D_800F4AC4->var[0][0]);
+                }
+                break;
+            }
+            break;
+        }
+        case 8:
+            switch (D_800F4AC4->unk10) {
+            case 0:
+                BattleOpcodeLoadValWithoutPop(0);
+                if (D_800F4AC4->unk18[0] != 1) {
+                    s32 header = BattleOpcodeLoadVal(0);
+
+                    BattleOpcodeLoadVal(1);
+                    D_800F4AC4->unk28[0] &= D_800F4AC4->var[1][0];
+                    BattleOpcodeStoreVal(header);
+                }
+                break;
+            case 2:
+                BattleOpcodeLoadVal(0);
+                D_800F4AC4->var[0][0] = BattleOpcodeGetRndBit(D_800F4AC4->var[0][0]) & 0xFFFF;
+                BattleOpcodeStoreVal(2);
+                break;
+            case 1:
+                D_800F4AC4->var[0][0] = BattleGetRndU16();
+                BattleOpcodeStoreVal(2);
+                break;
+            case 3: {
+                s32 size = 1;
+
+                BattleOpcodeLoadVal(0);
+                if (BattleScriptCollapseVarBank(0)) {
+                    size = D_800F4AC4->unk20[0];
+                } else {
+                    D_800F4AC4->var[0][0] = BattleOpcodeCountActiveBits(D_800F4AC4->var[0][0] & 0x3FF);
+                }
+                BattleOpcodeStoreVal(size);
+                break;
+            }
+            case 4: {
+                u32 best = 0;
+                s32 mask = 0;
+                s32 k;
+
+                BattleOpcodeLoadVal(0);
+                for (k = 0; k < 10; k++) {
+                    if ((D_800F4AC4->unk28[0] >> k) & 1) {
+                        if (D_800F4AC4->var[0][k] == best) {
+                            mask |= 1 << k;
+                        } else if (D_800F4AC4->var[0][k] > best) {
+                            best = D_800F4AC4->var[0][k];
+                            mask = 1 << k;
+                        }
+                    }
+                }
+                D_800F4AC4->var[0][0] = mask & 0xFFFF;
+                BattleOpcodeStoreVal(2);
+                break;
+            }
+            case 5: {
+                u32 best = 0xFFFFFF;
+                s32 mask = 0;
+                s32 k;
+
+                BattleOpcodeLoadVal(0);
+                for (k = 0; k < 10; k++) {
+                    if ((D_800F4AC4->unk28[0] >> k) & 1) {
+                        if (D_800F4AC4->var[0][k] == best) {
+                            mask |= 1 << k;
+                        } else if (D_800F4AC4->var[0][k] < best) {
+                            best = D_800F4AC4->var[0][k];
+                            mask = 1 << k;
+                        }
+                    }
+                }
+                D_800F4AC4->var[0][0] = mask & 0xFFFF;
+                BattleOpcodeStoreVal(2);
+                break;
+            }
+            case 6:
+                BattleOpcodeLoadVal(0);
+                D_800F4AC4->var[0][0] = func_800B2C60(D_800F4AC4->var[0][0]);
+                BattleOpcodeStoreVal(2);
+                break;
+            case 7:
+                BattleOpcodeLoadVal(0);
+                D_800F4AC4->var[0][0] = 1 << D_800F4AC4->var[0][0];
+                BattleOpcodeStoreVal(2);
+                break;
+            }
+            break;
+        case 9:
+            switch (D_800F4AC4->unk10) {
+            case 0: {
+                s32 width;
+                s32 addr;
+                s32 mask;
+
+                BattleOpcodeLoadVal(0);
+                BattleScriptCollapseVarBank(0);
+                BattleOpcodeLoadVal(1);
+                width = D_800F4AC4->unk20[1];
+                if ((u32)D_800F4AC4->var[1][0] >= 0x4000) {
+                    addr = D_800F4AC4->var[1][0];
+                    BattleOpcodeLoadVal(1);
+                    mask = BattleOpcodeReadVal(D_800F4AC4->unk0, D_800F4AC4->unk20[1], D_800F4AC4->var[1][0]);
+                    for (i = 0; i < 10; i++) {
+                        if ((1 << i) & mask) {
+                            BattleOpcodeWriteVal(i, width, addr, D_800F4AC4->var[0][0]);
+                        }
+                    }
+                } else {
+                    BattleOpcodeWriteVal(D_800F4AC4->unk0, width, D_800F4AC4->var[1][0], D_800F4AC4->var[0][0]);
+                }
+                break;
+            }
+            case 1:
+                BattleOpcodeLoadVal(0);
+                break;
+            case 2:
+                BattleOpcodeLoadVal(1);
+                BattleOpcodeLoadVal(0);
+                BattleQueueOpcodeAction(
+                    SysGetLsbNumber(g_BattleState.scriptSelfMask), D_800F4AC4->var[0][0], D_800F4AC4->var[1][0]);
+                break;
+            case 3: {
+                u8 c;
+
+                BattleQueueOpcodeAction(
+                    D_800F4AC4->unk0, 0x21,
+                    BattleAddMessageToStringBuffer(&D_800F4AC0[D_800F4AC4->pc], &g_BattleState.unk2C) + 0x100);
+                while ((c = D_800F4AC0[D_800F4AC4->pc++]) != 0xFF) {
+                    if (c >= 0xEA && c < 0xF2) {
+                        D_800F4AC4->pc += 2;
+                    }
+                }
+                break;
+            }
+            case 4: {
+                BattleOpcodeLoadVal(1);
+                BattleOpcodeLoadVal(0);
+                for (j = 0; j < 10; j++) {
+                    if (D_800F4AC4->var[1][0] & (bit << j)) {
+                        for (i = 0; i < 10; i++) {
+                            if (D_800F4AC4->var[0][0] & (bit << i)) {
+                                func_800B2CFC(i, j);
+                            }
+                        }
+                        break;
+                    }
+                }
+                break;
+            }
+            case 5:
+                BattleOpcodeLoadVal(1);
+                BattleOpcodeLoadVal(0);
+                func_800B2CAC(D_800F4AC4->var[0][0], D_800F4AC4->var[1][0]);
+                break;
+            case 6:
+                BattleOpcodeLoadVal(1);
+                BattleOpcodeLoadVal(0);
+                func_800AE764(D_800F4AC4->var[0][0], D_800F4AC4->var[1][0], 0);
+                break;
+            }
+            break;
+        case 10:
+            switch (D_800F4AC4->unk10) {
+            case 0: {
+                s32 n = D_800F4AC0[D_800F4AC4->pc++];
+
+                args[0] = (s32)&D_800F4AC0[D_800F4AC4->pc];
+                while (D_800F4AC0[D_800F4AC4->pc++]) {
+                }
+                for (i = 0; i < n; i++) {
+                    BattleOpcodeLoadVal(0);
+                    BattleScriptCollapseVarBank(0);
+                    args[i + 1] = D_800F4AC4->var[0][0];
+                }
+                break;
+            }
+            case 1:
+                BattleOpcodeLoadVal(1);
+                BattleOpcodeLoadVal(0);
+                break;
+            }
+            break;
+        }
+    }
+}
 
 void BattleInitScriptContext(s32 arg0, s32 priority, s32 arg2) {
     s32 opponentAliveMask;

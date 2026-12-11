@@ -157,7 +157,7 @@ void BatInitMain(s32 sceneID) {
     }
 }
 
-static void BattleInitSetup(s32 sceneID) {
+void BattleInitSetup(s32 sceneID) {
     BattleUnit* unit;
     s32 i;
     s32 var_s1;
@@ -598,7 +598,7 @@ static void BattleInitLimits(s32 charId, s32 learnedLimits, BattleLimitData* dat
                 SysSetEngineErrorCode(0x26);
             } else if ((learnedLimits >> j) & 1) {
                 activeLimits++;
-                data->unk3[i] = data->limitData[i].unkC;
+                data->unk3[i] = data->limitData[i].targetFlags;
             }
         }
     }

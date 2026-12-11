@@ -58,6 +58,7 @@ static void ScenePickerInit(void) {
 
 void BROM_Main(void) {
     while (D_80095DD4) {
+        WAIT_VSYNC_CALLBACK();
     }
     D_80075DEC = 1;
     ScenePickerInit();

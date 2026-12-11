@@ -2,6 +2,7 @@ package symbols
 
 import (
 	"bufio"
+	"bytes"
 	"fmt"
 	"os"
 	"sort"
@@ -34,13 +35,12 @@ func ParseLine(line string) (name string, addr uint32, comment string, err error
 }
 
 func Sort(path string) error {
-	f, err := os.Open(path)
+	original, err := os.ReadFile(path)
 	if err != nil {
 		return err
 	}
-	defer f.Close()
 
-	scanner := bufio.NewScanner(f)
+	scanner := bufio.NewScanner(bytes.NewReader(original))
 	symbols := map[uint32]symbolEntry{}
 	for scanner.Scan() {
 		line := scanner.Text()
@@ -68,14 +68,7 @@ func Sort(path string) error {
 		return offsets[i] < offsets[j]
 	})
 
-	_ = f.Close()
-	f, err = os.OpenFile(path, os.O_WRONLY|os.O_TRUNC|os.O_CREATE, 0644)
-	if err != nil {
-		return err
-	}
-	defer f.Close()
-
-	writer := bufio.NewWriter(f)
+	var sorted bytes.Buffer
 	for _, offset := range offsets {
 		entry := symbols[offset]
 		var line string
@@ -84,9 +77,13 @@ func Sort(path string) error {
 		} else {
 			line = fmt.Sprintf("%s = 0x%08X;\n", entry.name, entry.offset)
 		}
-		if _, err := writer.WriteString(line); err != nil {
-			return err
-		}
+		sorted.WriteString(line)
 	}
-	return writer.Flush()
+	// A file that is already sorted keeps its time stamp. The build splits an
+	// overlay again when its symbol file is newer than the last split, so a
+	// rewrite with the same content costs a full split after every format.
+	if bytes.Equal(sorted.Bytes(), original) {
+		return nil
+	}
+	return os.WriteFile(path, sorted.Bytes(), 0644)
 }

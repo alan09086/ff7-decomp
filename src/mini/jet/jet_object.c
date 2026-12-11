@@ -203,7 +203,12 @@ static s16 JetObjectAlloc(JetObject* spawn, s16 parentIndex) {
     JetObject* obj;
     JetObject* parentObj;
     JetObject* box;
+#ifdef PLATFORM_PSYZ
+    // Retail leaves the result unset when the pool is full; callers ignore it.
+    s16 index = 0;
+#else
     s16 index;
+#endif
     s32 rawId;
     s16 modelId;
     s16 maxX;
